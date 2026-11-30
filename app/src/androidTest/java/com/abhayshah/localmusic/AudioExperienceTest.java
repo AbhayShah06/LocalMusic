@@ -165,7 +165,7 @@ public class AudioExperienceTest {
             FeatureRuntimeTest.await("Player not ready",()->FeatureRuntimeTest.value(controller::isPlaying),15000);
             try{
                 activity.onActivity(a->{invoke(a,"showNowPlaying");invoke(a,"showNowPlaying");invoke(a,"showQueue");invoke(a,"showQueue");});
-                onView(withContentDescription("Close queue")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));onView(withContentDescription("Close queue")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
+                onView(withContentDescription("Close queue")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));onView(withContentDescription("Close queue")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());FeatureRuntimeTest.awaitDismissed("Close queue");
                 onView(withId(R.id.closeNowPlaying)).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));onView(withId(R.id.closeNowPlaying)).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());onView(withId(R.id.closeNowPlaying)).check(doesNotExist());
                 activity.onActivity(a->{invoke(a,"showSettings");invoke(a,"showSettings");});waitPanel("Track normalization");android.os.SystemClock.sleep(320);onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());onView(withText("Settings")).check(doesNotExist());
                 activity.onActivity(a->{invoke(a,"openEqualizer");invoke(a,"openEqualizer");});waitPanel("Presets");android.os.SystemClock.sleep(320);onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());onView(withText("Presets")).check(doesNotExist());

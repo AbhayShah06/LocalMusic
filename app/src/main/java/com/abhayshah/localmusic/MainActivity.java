@@ -143,6 +143,9 @@ public final class MainActivity extends Activity {
         findViewById(R.id.next).setOnClickListener(v -> { if (controller != null) controller.seekToNextMediaItem(); });
         findViewById(R.id.playlists).setOnClickListener(v -> showPlaylists());
         findViewById(R.id.more).setOnClickListener(v -> showMoreMenu());
+        findViewById(R.id.shuffleDownloadsButton).setOnClickListener(v -> shuffleDownloads());
+        findViewById(R.id.favoriteDownloadsButton).setOnClickListener(v -> favoriteAllDownloads());
+        findViewById(R.id.downloadActivityButton).setOnClickListener(v -> showDownloadActivity());
         findViewById(R.id.miniPlayer).setOnClickListener(v -> showNowPlaying());
         findViewById(R.id.grantPermission).setOnClickListener(v -> requestAudioPermission());
         findViewById(R.id.permissionSettings).setOnClickListener(v -> openAppSettings());
@@ -272,6 +275,7 @@ public final class MainActivity extends Activity {
     private View playlistContent;
     private boolean showingForYou;
     private void selectTab(int selectedId) {
+        findViewById(R.id.downloadActionsBar).setVisibility(View.GONE);
         if(selectedId!=R.id.songs&&librarySelection.active())clearLibrarySelection();
         if(selectedId!=R.id.playlists&&playlistContent!=null){
             ((android.widget.FrameLayout)findViewById(R.id.libraryContent)).removeView(playlistContent);playlistContent=null;
@@ -616,20 +620,27 @@ public final class MainActivity extends Activity {
     }
 
     private void showMoreMenu() {
-        String[] actions = {"Your mix", "Recently played", "Downloads", "Shuffle downloads", "Start a Jam", "Favorites", "Playlists", "Sleep timer", "Contact developer", "Settings"};
-        new AppDialogBuilder(this).setTitle("Local Music").setItems(actions, (d, which) -> {
-            String action=actions[which];
+        String[] actions = {"Your mix", "Recently played", "Downloads", "Start a Jam", "Favorites", "Playlists", "Sleep timer", "Contact developer", "Settings"};
+        android.app.Dialog menu=new android.app.Dialog(this);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
+        android.widget.LinearLayout card=new android.widget.LinearLayout(this);card.setOrientation(android.widget.LinearLayout.VERTICAL);card.setPadding(queueDp(18),queueDp(14),queueDp(18),queueDp(14));
+        android.graphics.drawable.GradientDrawable background=new android.graphics.drawable.GradientDrawable();background.setColor(0xff1e1d1f);background.setCornerRadius(queueDp(22));card.setBackground(background);
+        TextView heading=new TextView(this);heading.setText("Local Music");heading.setTextColor(0xfff6f1e8);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);heading.setTextSize(18);heading.setGravity(android.view.Gravity.CENTER_VERTICAL);card.addView(heading,new android.widget.LinearLayout.LayoutParams(-1,queueDp(44)));
+        for(String action:actions){TextView row=new TextView(this);row.setText(action);row.setTextColor(0xfff6f1e8);row.setTextSize(15);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(queueDp(12),0,queueDp(12),0);row.setBackgroundResource(android.R.drawable.list_selector_background);row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->{menu.dismiss();runMoreAction(action);});card.addView(row,new android.widget.LinearLayout.LayoutParams(-1,queueDp(48)));}
+        scroll.addView(card);menu.setContentView(scroll);menu.show();
+        if(menu.getWindow()!=null){menu.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));menu.getWindow().setGravity(android.view.Gravity.BOTTOM);menu.getWindow().setLayout(getResources().getDisplayMetrics().widthPixels-queueDp(24),-2);}
+    }
+
+    private void runMoreAction(String action) {
             if (action.equals("Your mix")) loadListeningList(true);
             else if (action.equals("Recently played")) loadListeningList(false);
-            else if (action.equals("Downloads")) showDownloadsMenu();
-            else if (action.equals("Shuffle downloads")) shuffleDownloads();
+            else if (action.equals("Downloads")) loadDownloads();
             else if (action.equals("Start a Jam")) startJam();
             else if (action.equals("Favorites")) { selectTab(R.id.playlists); loadSavedTracks("favorites", "Favorites"); }
             else if (action.equals("Playlists")) { selectTab(R.id.playlists); showPlaylists(); }
             else if (action.equals("Sleep timer")) chooseSleepTimer();
             else if (action.equals("Contact developer")) showFeedback();
             else showSettings();
-        }).show();
     }
 
     private OnlineCatalogSource onlineSource() {
@@ -886,6 +897,11 @@ public final class MainActivity extends Activity {
         streamIo.execute(()->{
             List<Track> found=new ArrayList<>(),existing=new ArrayList<>(playlist);TasteProfile taste=TasteProfile.load(this);
             try{
+                if(playlist.isEmpty()){
+                    found.addAll(playlistStarterSuggestions(taste));
+                    List<Track> starter=found;main.post(()->{if(!isDestroyed())done.accept(starter);});
+                    return;
+                }
                 if(!playlist.isEmpty()){
                     Track seed=playlist.get((int)(System.nanoTime()&Integer.MAX_VALUE)%playlist.size()).original();
                     String seedArtist=RecordingIdentity.artist(seed.artist);
@@ -910,6 +926,19 @@ public final class MainActivity extends Activity {
             }catch(Exception unavailable){android.util.Log.w("LocalMusic","Playlist suggestions unavailable",unavailable);}
             List<Track> result=found;main.post(()->{if(!isDestroyed())done.accept(result);});
         });
+    }
+
+    private List<Track> playlistStarterSuggestions(TasteProfile taste){
+        List<List<Track>> sources=java.util.Arrays.asList(ListeningHistory.dailyMix(this,50),FavoriteStore.remoteTracks(this),DownloadStore.all(this),ListeningHistory.recent(this,50));
+        List<Track> interleaved=new ArrayList<>();
+        for(int i=0;i<50;i++)for(List<Track> source:sources)if(i<source.size())interleaved.add(source.get(i));
+        List<Track> result=new ArrayList<>();java.util.Set<String> songs=new java.util.HashSet<>(),artists=new java.util.HashSet<>();
+        for(int pass=0;pass<2&&result.size()<12;pass++)for(Track track:interleaved){
+            String song=RecordingIdentity.key(track.title,track.artist),artist=RecordingIdentity.artist(track.artist);
+            if(songs.contains(song)||pass==0&&artists.contains(artist)||BlacklistedStore.contains(this,track)||AvoidedStore.contains(this,track)||DislikedStore.contains(this,track)||taste.suppresses(track))continue;
+            result.add(track.original());songs.add(song);artists.add(artist);if(result.size()>=12)break;
+        }
+        return result;
     }
 
     private void showCollectionTrackActions(Track track) {
@@ -992,6 +1021,7 @@ public final class MainActivity extends Activity {
     private void loadDownloads() {
         clearLibrarySelection();
         selectTab(R.id.songs);libraryGeneration++;libraryPaged=false;loading=false;searchHandler.removeCallbacksAndMessages(null);
+        findViewById(R.id.downloadActionsBar).setVisibility(View.VISIBLE);
         List<Track> found = DownloadStore.all(this); group = ""; tracks.clear(); tracks.addAll(found); adapter.replaceTracks(found);
         status.setText(found.isEmpty() ? "No offline downloads yet" : found.size() + " downloads · " + Math.max(1, DownloadStore.bytes(this) / (1024 * 1024)) + " MB");
     }
@@ -1003,16 +1033,6 @@ public final class MainActivity extends Activity {
                 .setMessage("Add all "+downloaded.size()+" downloaded songs to Favorites? Songs already favorited stay as they are.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Add to Favorites",(dialog,which)->favoriteTracks(downloaded)).show();
-    }
-
-    private void showDownloadsMenu() {
-        new AppDialogBuilder(this).setTitle("Downloads")
-                .setItems(new String[]{"Open offline library","Shuffle downloads","Favorite all downloads","Download activity"},(dialog,which)->{
-                    if(which==0)loadDownloads();
-                    else if(which==1)shuffleDownloads();
-                    else if(which==2)favoriteAllDownloads();
-                    else showDownloadActivity();
-                }).show();
     }
 
     private void favoriteTracks(List<Track> selected) {

@@ -1,7 +1,7 @@
 {
-  "versionCode": 45,
-  "versionName": "0.12.28",
-  "notes": "Bulk favorite downloads from a compact Downloads menu. Android Back returns to For You before exiting.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.28/LocalMusic-0.12.28.apk",
-  "sha256": "E77BA863F311D3B3D828DCF78EE1D5051890D5E9CD8D73283F614BFC373A2578"
+  "versionCode": 46,
+  "versionName": "0.12.29",
+  "notes": "Downloads opens the offline library with Shuffle and Favorite all actions. Empty playlists show varied starter songs. Added suggestions appear immediately. The main menu has a rounded dark design.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.29/LocalMusic-0.12.29.apk",
+  "sha256": "1D60A4C01B99328C4A47AC72B07815930D5FA3848EC7DA2BF2E0E545AE9736CD"
 }

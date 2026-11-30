@@ -10,6 +10,7 @@ import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.isSelected;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.hamcrest.Matchers.not;
@@ -46,8 +47,36 @@ public class HomeUiTest {
             onView(withId(R.id.playlists)).perform(click());
             onView(withText("Your playlists")).check(matches(isDisplayed()));
             androidx.test.espresso.Espresso.pressBack();
-            onView(withText("For You")).check(matches(isDisplayed()));
+            onView(withId(R.id.forYou)).check(matches(isSelected()));
             onView(withText("Your playlists")).check(doesNotExist());
+        }
+    }
+    @Test public void downloadsOpenLibraryWithActions() {
+        try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
+            onView(withId(R.id.more)).perform(click());
+            onView(withText("Downloads")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
+            onView(withId(R.id.downloadActionsBar)).check(matches(isDisplayed()));
+            onView(withId(R.id.shuffleDownloadsButton)).check(matches(isDisplayed()));
+            onView(withId(R.id.favoriteDownloadsButton)).check(matches(isDisplayed()));
+        }
+    }
+    @Test public void favoriteAllDownloadsAddsOfflineSongOnce() throws Exception {
+        android.content.Context context=ApplicationProvider.getApplicationContext();
+        Track song=new FeatureRuntimeTest().fixture("favorite-bulk");
+        DownloadStore.put(context,song,new java.io.File(song.playbackUri.getPath()));
+        if(FavoriteStore.contains(context,song))FavoriteStore.toggle(context,song);
+        try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
+            onView(withId(R.id.more)).perform(click());
+            onView(withText("Downloads")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
+            onView(withId(R.id.favoriteDownloadsButton)).perform(click());
+            onView(withText("Add to Favorites")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
+            org.junit.Assert.assertTrue(FavoriteStore.contains(context,song));
+            onView(withId(R.id.favoriteDownloadsButton)).perform(click());
+            onView(withText("Add to Favorites")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
+            org.junit.Assert.assertTrue(FavoriteStore.contains(context,song));
+        }finally{
+            if(FavoriteStore.contains(context,song))FavoriteStore.toggle(context,song);
+            DownloadStore.remove(context,song.stableId);
         }
     }
 }
