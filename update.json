@@ -1,7 +1,7 @@
 {
-  "versionCode": 43,
-  "versionName": "0.12.26",
-  "notes": "Autoplay resumes after delayed refills, retries sooner, keeps the queue under 200 songs, and offers Balanced or Familiar recommendations. Not in the mood now affects only that song for one day.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.26/LocalMusic-0.12.26.apk",
-  "sha256": "E6C5AF60CD2EC4CEC10D4EBC233CA4CCE54A278BC45F4248D9547AE4AA13B4C7"
+  "versionCode": 44,
+  "versionName": "0.12.27",
+  "notes": "Add all downloaded songs to Favorites or favorite selected songs. Android Back now returns to For You before exiting.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.27/LocalMusic-0.12.27.apk",
+  "sha256": "FB968EBC7E2EA3B5269F11C33843AFD6167D6024228A903645C131E4C0B59393"
 }

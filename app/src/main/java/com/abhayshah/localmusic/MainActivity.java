@@ -301,9 +301,9 @@ public final class MainActivity extends Activity {
     }
     private void showLibrarySelectionMenu(){
         List<Integer> positions=librarySelection.valid(tracks.size(),at->tracks.get(at).stableId);if(positions.isEmpty()){updateLibrarySelection();return;}
-        new AppDialogBuilder(this).setTitle(positions.size()+" selected").setItems(new String[]{"Download selected","Add selected to playlist"},(dialog,which)->{
+        new AppDialogBuilder(this).setTitle(positions.size()+" selected").setItems(new String[]{"Download selected","Add selected to playlist","Add selected to favorites"},(dialog,which)->{
             List<Integer> valid=librarySelection.valid(tracks.size(),at->tracks.get(at).stableId);List<Track> picked=new ArrayList<>();for(int at:valid)picked.add(tracks.get(at));
-            if(which==0)downloadCollection(picked);else addTracksToPlaylist(picked);clearLibrarySelection();
+            if(which==0)downloadCollection(picked);else if(which==1)addTracksToPlaylist(picked);else favoriteTracks(picked);clearLibrarySelection();
         }).show();
     }
 
@@ -616,13 +616,14 @@ public final class MainActivity extends Activity {
     }
 
     private void showMoreMenu() {
-        String[] actions = {"Your mix", "Recently played", "Downloads", "Shuffle downloads", "Start a Jam", "Favorites", "Playlists", "Sleep timer", "Contact developer", "Settings"};
+        String[] actions = {"Your mix", "Recently played", "Downloads", "Shuffle downloads", "Favorite all downloads", "Start a Jam", "Favorites", "Playlists", "Sleep timer", "Contact developer", "Settings"};
         new AppDialogBuilder(this).setTitle("Local Music").setItems(actions, (d, which) -> {
             String action=actions[which];
             if (action.equals("Your mix")) loadListeningList(true);
             else if (action.equals("Recently played")) loadListeningList(false);
             else if (action.equals("Downloads")) loadDownloads();
             else if (action.equals("Shuffle downloads")) shuffleDownloads();
+            else if (action.equals("Favorite all downloads")) favoriteAllDownloads();
             else if (action.equals("Start a Jam")) startJam();
             else if (action.equals("Favorites")) { selectTab(R.id.playlists); loadSavedTracks("favorites", "Favorites"); }
             else if (action.equals("Playlists")) { selectTab(R.id.playlists); showPlaylists(); }
@@ -763,16 +764,21 @@ public final class MainActivity extends Activity {
     }
 
     private long homeRefreshSeed=System.currentTimeMillis()/86_400_000L;
+    @Override public void onBackPressed() {
+        if(!showingForYou){showForYou();return;}
+        super.onBackPressed();
+    }
     private void showForYou() {
         libraryGeneration++;libraryPaged=false;loading=false;
         if(search!=null&&!search.getText().toString().isEmpty()){query="";search.setText("");}
         searchHandler.removeCallbacksAndMessages(null);
         android.widget.FrameLayout frame=findViewById(R.id.libraryContent);
         if(forYouContent!=null)frame.removeView(forYouContent);
+        selectTab(R.id.forYou);
         showingForYou=true;findViewById(R.id.tracks).setVisibility(View.GONE);permissionPanel.setVisibility(View.GONE);status.setVisibility(View.GONE);
         forYouContent=ForYouDialog.create(this, track -> playMixTracks(java.util.Collections.singletonList(track), 0), this::showSeedMix,this::showCollectionTrackActions,this::showGenreMix,
                 () -> loadListeningList(false), () -> loadSavedTracks("favorites", "Favorites"), ()->{personalMixes.clear();homeRefreshSeed=System.nanoTime();showForYou();forYouContent.announceForAccessibility("Home refreshed");},this::loadMoreMixSeeds,this::loadRecommendedSongs,homeRefreshSeed);
-        frame.addView(forYouContent,new android.widget.FrameLayout.LayoutParams(-1,-1));selectTab(R.id.forYou);
+        frame.addView(forYouContent,new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
 
     private final java.util.Map<String,List<Track>> personalMixes = new java.util.HashMap<>();
@@ -989,6 +995,20 @@ public final class MainActivity extends Activity {
         selectTab(R.id.songs);libraryGeneration++;libraryPaged=false;loading=false;searchHandler.removeCallbacksAndMessages(null);
         List<Track> found = DownloadStore.all(this); group = ""; tracks.clear(); tracks.addAll(found); adapter.replaceTracks(found);
         status.setText(found.isEmpty() ? "No offline downloads yet" : found.size() + " downloads · " + Math.max(1, DownloadStore.bytes(this) / (1024 * 1024)) + " MB");
+    }
+
+    private void favoriteAllDownloads() {
+        List<Track> downloaded=DownloadStore.all(this);
+        if(downloaded.isEmpty()){Toast.makeText(this,"No downloads to favorite yet",Toast.LENGTH_SHORT).show();return;}
+        new AppDialogBuilder(this).setTitle("Favorite downloads?")
+                .setMessage("Add all "+downloaded.size()+" downloaded songs to Favorites? Songs already favorited stay as they are.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Add to Favorites",(dialog,which)->favoriteTracks(downloaded)).show();
+    }
+
+    private void favoriteTracks(List<Track> selected) {
+        int added=FavoriteStore.addAll(this,selected);
+        Toast.makeText(this,added==0?"All selected songs are already favorites":"Added "+added+" songs to Favorites",Toast.LENGTH_SHORT).show();
     }
 
     private void shuffleDownloads() {

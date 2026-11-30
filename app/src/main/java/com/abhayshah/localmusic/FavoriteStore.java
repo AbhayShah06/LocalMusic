@@ -16,12 +16,28 @@ final class FavoriteStore {
         Track track=input.original(); Set<String> saved=values(context);
         boolean removed=saved.removeIf(value->track.stableId.equals(id(value)));
         if(!removed) try {
-            saved.add(new JSONObject().put("id",track.stableId).put("uri",track.playbackUri.toString())
-                .put("title",track.title).put("artist",track.artist).put("album",track.album)
-                .put("artwork",track.artworkUri==null?"":track.artworkUri.toString()).toString());
+            saved.add(encode(track));
         } catch(Exception failure) { throw new IllegalStateException("Could not save favorite",failure); }
         context.getSharedPreferences("library",Context.MODE_PRIVATE).edit().putStringSet("favorites",saved).apply();
         return !removed;
+    }
+    static synchronized int addAll(Context context, List<Track> tracks) {
+        Set<String> saved=values(context),known=new HashSet<>();
+        for(String value:saved)known.add(id(value));
+        int added=0;
+        for(Track input:tracks) {
+            Track track=input.original();
+            if(!known.add(track.stableId))continue;
+            try { saved.add(encode(track));added++; }
+            catch(Exception failure) { throw new IllegalStateException("Could not save favorite",failure); }
+        }
+        if(added>0)context.getSharedPreferences("library",Context.MODE_PRIVATE).edit().putStringSet("favorites",saved).apply();
+        return added;
+    }
+    private static String encode(Track track) throws Exception {
+        return new JSONObject().put("id",track.stableId).put("uri",track.playbackUri.toString())
+            .put("title",track.title).put("artist",track.artist).put("album",track.album)
+            .put("artwork",track.artworkUri==null?"":track.artworkUri.toString()).toString();
     }
     static List<Track> remoteTracks(Context context) {
         List<Track> tracks=new ArrayList<>();
