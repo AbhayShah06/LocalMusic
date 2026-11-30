@@ -1,7 +1,7 @@
 {
-  "versionCode": 44,
-  "versionName": "0.12.27",
-  "notes": "Add all downloaded songs to Favorites or favorite selected songs. Android Back now returns to For You before exiting.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.27/LocalMusic-0.12.27.apk",
-  "sha256": "FB968EBC7E2EA3B5269F11C33843AFD6167D6024228A903645C131E4C0B59393"
+  "versionCode": 45,
+  "versionName": "0.12.28",
+  "notes": "Bulk favorite downloads from a compact Downloads menu. Android Back returns to For You before exiting.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.28/LocalMusic-0.12.28.apk",
+  "sha256": "E77BA863F311D3B3D828DCF78EE1D5051890D5E9CD8D73283F614BFC373A2578"
 }

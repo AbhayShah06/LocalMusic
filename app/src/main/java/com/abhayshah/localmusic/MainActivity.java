@@ -616,14 +616,13 @@ public final class MainActivity extends Activity {
     }
 
     private void showMoreMenu() {
-        String[] actions = {"Your mix", "Recently played", "Downloads", "Shuffle downloads", "Favorite all downloads", "Start a Jam", "Favorites", "Playlists", "Sleep timer", "Contact developer", "Settings"};
+        String[] actions = {"Your mix", "Recently played", "Downloads", "Shuffle downloads", "Start a Jam", "Favorites", "Playlists", "Sleep timer", "Contact developer", "Settings"};
         new AppDialogBuilder(this).setTitle("Local Music").setItems(actions, (d, which) -> {
             String action=actions[which];
             if (action.equals("Your mix")) loadListeningList(true);
             else if (action.equals("Recently played")) loadListeningList(false);
-            else if (action.equals("Downloads")) loadDownloads();
+            else if (action.equals("Downloads")) showDownloadsMenu();
             else if (action.equals("Shuffle downloads")) shuffleDownloads();
-            else if (action.equals("Favorite all downloads")) favoriteAllDownloads();
             else if (action.equals("Start a Jam")) startJam();
             else if (action.equals("Favorites")) { selectTab(R.id.playlists); loadSavedTracks("favorites", "Favorites"); }
             else if (action.equals("Playlists")) { selectTab(R.id.playlists); showPlaylists(); }
@@ -1004,6 +1003,16 @@ public final class MainActivity extends Activity {
                 .setMessage("Add all "+downloaded.size()+" downloaded songs to Favorites? Songs already favorited stay as they are.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Add to Favorites",(dialog,which)->favoriteTracks(downloaded)).show();
+    }
+
+    private void showDownloadsMenu() {
+        new AppDialogBuilder(this).setTitle("Downloads")
+                .setItems(new String[]{"Open offline library","Shuffle downloads","Favorite all downloads","Download activity"},(dialog,which)->{
+                    if(which==0)loadDownloads();
+                    else if(which==1)shuffleDownloads();
+                    else if(which==2)favoriteAllDownloads();
+                    else showDownloadActivity();
+                }).show();
     }
 
     private void favoriteTracks(List<Track> selected) {

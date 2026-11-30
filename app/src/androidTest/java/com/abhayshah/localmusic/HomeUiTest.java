@@ -8,6 +8,7 @@ import org.junit.runner.RunWith;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -38,6 +39,15 @@ public class HomeUiTest {
             onView(withText("+ Import playlist")).perform(click());
             androidx.test.espresso.Espresso.pressBack();
             onView(withText("Your playlists")).check(matches(isDisplayed()));
+        }
+    }
+    @Test public void backFromPlaylistsReturnsToForYou() {
+        try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
+            onView(withId(R.id.playlists)).perform(click());
+            onView(withText("Your playlists")).check(matches(isDisplayed()));
+            androidx.test.espresso.Espresso.pressBack();
+            onView(withText("For You")).check(matches(isDisplayed()));
+            onView(withText("Your playlists")).check(doesNotExist());
         }
     }
 }
