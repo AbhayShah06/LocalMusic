@@ -565,10 +565,10 @@ public final class MainActivity extends Activity {
 
     private void showCurrentSongActions(){
         Track current=currentTrack();if(current==null)return;Track track=current.original();
-        String download=DownloadStore.contains(this,track.stableId)?"Remove download":DownloadTasks.active(this,track.stableId)?"Download activity":"Download";
+        String download=downloadActionLabel(track);
         String favorite=FavoriteStore.contains(this,track)?"Remove favorite":"Add to favorites";
         new AppDialogBuilder(this).setTitle(track.title).setItems(new String[]{download,"Add to playlist",favorite,"Open artist","Lyrics","Equalizer","Not in the mood for this",BlacklistedStore.contains(this,track)?"Allow this song":"Avoid this song",AvoidedStore.contains(this,track)?"Allow this upload":"Wrong audio/video"},(d,which)->{
-            if(which==0){if(download.equals("Remove download"))new AppDialogBuilder(this).setTitle("Remove download?").setMessage(track.title+" will remain available to stream.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(confirm,button)->DownloadStore.remove(this,track.stableId)).show();else if(download.equals("Download activity"))showDownloadActivity();else requestDownload(track);}
+            if(which==0){if(download.equals("Remove download"))confirmRemoveDownload(track);else if(download.equals("Download activity"))showDownloadActivity();else requestDownload(track);}
             else if(which==1)addTrackToPlaylist(track);
             else if(which==2)toggleTrackFavorite(track);
             else if(which==3)showArtistPage(track.artist);
@@ -942,10 +942,11 @@ public final class MainActivity extends Activity {
     }
 
     private void showCollectionTrackActions(Track track) {
-        new AppDialogBuilder(this).setTitle(track.title).setItems(new String[]{"Play now","Play next","Add to queue","Download","Add to playlist","Open artist","Start song mix","Not in the mood for this",BlacklistedStore.contains(this,track)?"Allow this song":"Avoid this song",AvoidedStore.contains(this,track)?"Allow this upload":"Wrong audio/video"},(dialog,index)->{
+        String download=downloadActionLabel(track);
+        new AppDialogBuilder(this).setTitle(track.title).setItems(new String[]{"Play now","Play next","Add to queue",download,"Add to playlist","Open artist","Start song mix","Not in the mood for this",BlacklistedStore.contains(this,track)?"Allow this song":"Avoid this song",AvoidedStore.contains(this,track)?"Allow this upload":"Wrong audio/video"},(dialog,index)->{
             if(index==0)playMixTracks(java.util.Collections.singletonList(track),0);
             else if(index==1||index==2){if(track.stableId.startsWith("online:"))enqueueOnline(track,index==1);else if(controller!=null)controller.addMediaItem(index==1?Math.min(controller.getCurrentMediaItemIndex()+1,controller.getMediaItemCount()):manualQueueEnd(),track.toMediaItem());}
-            else if(index==3)requestDownload(track);
+            else if(index==3){if(download.equals("Remove download"))confirmRemoveDownload(track);else if(download.equals("Download activity"))showDownloadActivity();else requestDownload(track);}
             else if(index==4)addTrackToPlaylist(track);
             else if(index==5)showArtistPage(track.artist);
             else if(index==6)showSeedMix(track,false);
@@ -1247,12 +1248,15 @@ public final class MainActivity extends Activity {
         boolean online = track.stableId.startsWith("online:");
         String avoid=BlacklistedStore.contains(this,track)?"Allow this song":"Avoid this song";
         String wrong=AvoidedStore.contains(this,track)?"Allow this upload":"Wrong audio/video";
-        String[] actions = online ? new String[]{"Play now", "Play next", "Add to queue", DownloadStore.contains(this, track.stableId) ? "Remove download" : "Download", "Add to playlist", "Open artist", FavoriteStore.contains(this,track) ? "Remove favorite" : "Add to favorites", "Start song mix","Not in the mood for this",avoid,wrong} : new String[]{"Play now", "Play next", "Add to queue", FavoriteStore.contains(this,track) ? "Remove favorite" : "Add to favorites", "Add to playlist", "Start song mix","Not in the mood for this",avoid,wrong};
+        String[] actions = online ? new String[]{"Play now", "Play next", "Add to queue", downloadActionLabel(track), "Add to playlist", "Open artist", FavoriteStore.contains(this,track) ? "Remove favorite" : "Add to favorites", "Start song mix","Not in the mood for this",avoid,wrong} : new String[]{"Play now", "Play next", "Add to queue", downloadActionLabel(track), FavoriteStore.contains(this,track) ? "Remove favorite" : "Add to favorites", "Add to playlist", "Start song mix","Not in the mood for this",avoid,wrong};
         new AppDialogBuilder(this).setTitle(track.title).setItems(actions, (d, which) -> {
             String action = actions[which];
             if (action.equals("Wrong audio/video")||action.equals("Allow this upload")){toggleWrongUpload(track);return;}
             if (action.equals("Avoid this song")||action.equals("Allow this song")){toggleAvoid(track);return;}
             if (action.equals("Not in the mood for this")){dislikeSong(track);return;}
+            if(action.equals("Download")){requestDownload(track);return;}
+            if(action.equals("Remove download")){confirmRemoveDownload(track);return;}
+            if(action.equals("Download activity")){showDownloadActivity();return;}
             if (controller == null) return;
             if (action.equals("Play now")) playFrom(position);
             else if ((action.equals("Play next") || action.equals("Add to queue")) && online) {
@@ -1262,9 +1266,7 @@ public final class MainActivity extends Activity {
                 if (action.equals("Play next") && controller.getMediaItemCount() > 0) controller.addMediaItem(Math.min(controller.getCurrentMediaItemIndex() + 1, controller.getMediaItemCount()), item);
                 else controller.addMediaItem(manualQueueEnd(), item);
                 Toast.makeText(this, action.equals("Play next") ? "Queued next" : "Added to queue", Toast.LENGTH_SHORT).show();
-            } else if (action.equals("Download")) { requestDownload(track); }
-            else if (action.equals("Remove download")) new AppDialogBuilder(this).setTitle("Remove download?").setMessage(track.title + " will remain available to stream.").setNegativeButton("Cancel", null).setPositiveButton("Remove", (dialog, button) -> { DownloadStore.remove(this, track.stableId); Toast.makeText(this, "Download removed", Toast.LENGTH_SHORT).show(); }).show();
-            else if (action.equals("Add to playlist")) addTrackToPlaylist(track);
+            } else if (action.equals("Add to playlist")) addTrackToPlaylist(track);
             else if (action.equals("Open artist")) showArtistPage(track.artist);
             else if (action.equals("Add to favorites") || action.equals("Remove favorite")) toggleTrackFavorite(track);
             else if (action.equals("Start song mix")) showSeedMix(track,false);
@@ -1386,12 +1388,12 @@ public final class MainActivity extends Activity {
     }
     private void showQueueActions(androidx.media3.common.MediaItem item,int hint) {
         Track track=queueTrack(item);
-        String download=DownloadStore.contains(this,track.stableId)?"Remove download":DownloadTasks.active(this,track.stableId)?"Download activity":"Download";
+        String download=downloadActionLabel(track);
         new AppDialogBuilder(this).setTitle(track.title).setItems(new String[]{"Play", "Play next", download, "Add to playlist", "Artist", "Not in the mood for this",BlacklistedStore.contains(this,track)?"Allow this song":"Avoid this song", AvoidedStore.contains(this,track)?"Allow this upload":"Wrong audio/video", "Remove from queue"},(d,which)->{
             int at=queueIndex(item,hint);
             if(which==0&&at>=0){controller.seekTo(at,0);controller.play();}
             else if(which==1&&at>=0){int next=Math.min(controller.getCurrentMediaItemIndex()+1,controller.getMediaItemCount()-1);controller.moveMediaItem(at,next);}
-            else if(which==2){if(download.equals("Remove download")){DownloadStore.remove(this,track.stableId);Toast.makeText(this,"Download removed",Toast.LENGTH_SHORT).show();}else requestDownload(track);}
+            else if(which==2){if(download.equals("Remove download"))confirmRemoveDownload(track);else if(download.equals("Download activity"))showDownloadActivity();else requestDownload(track);}
             else if(which==3)addTrackToPlaylist(track);
             else if(which==4)showArtistPage(track.artist);
             else if(which==5)dislikeSong(track);
@@ -1399,6 +1401,23 @@ public final class MainActivity extends Activity {
             else if(which==7)toggleWrongUpload(track);
             else if(which==8&&at>=0)controller.removeMediaItem(at);
         }).show();
+    }
+
+    private String downloadActionLabel(Track track) {
+        if(DownloadStore.offline(this,track)!=null)return "Remove download";
+        return DownloadTasks.active(this,Track.originalId(track.stableId))?"Download activity":"Download";
+    }
+
+    private void confirmRemoveDownload(Track track) {
+        Track saved=DownloadStore.offline(this,track);
+        if(saved==null){Toast.makeText(this,"No downloaded copy found",Toast.LENGTH_SHORT).show();return;}
+        new AppDialogBuilder(this).setTitle("Remove download?")
+                .setMessage(saved.title+" will remain available to stream.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Remove",(dialog,which)->{
+                    if(DownloadStore.remove(this,saved.stableId))Toast.makeText(this,"Download removed",Toast.LENGTH_SHORT).show();
+                    if(findViewById(R.id.downloadActionsBar).getVisibility()==View.VISIBLE)loadDownloads();
+                }).show();
     }
 
     private void requestDownload(Track input) {

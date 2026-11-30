@@ -1,7 +1,7 @@
 {
   "versionCode": 46,
   "versionName": "0.12.29",
-  "notes": "Downloads opens the offline library with Shuffle and Favorite all actions. Empty playlists show varied starter songs. Added suggestions appear immediately. The main menu has a rounded dark design.",
+  "notes": "Downloads opens the offline library with Shuffle and Favorite all actions. Empty playlists show varied starter songs. Added suggestions appear immediately. The main menu has a rounded dark design. Downloaded songs offer Remove download in the three-dot menu.",
   "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.29/LocalMusic-0.12.29.apk",
-  "sha256": "1D60A4C01B99328C4A47AC72B07815930D5FA3848EC7DA2BF2E0E545AE9736CD"
+  "sha256": "646160B1E75A27884BF513F8AD7399BA233BA02C4356A5B85BFAEA913220F7B6"
 }
