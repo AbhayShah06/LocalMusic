@@ -1,7 +1,7 @@
 {
-  "versionCode": 41,
-  "versionName": "0.12.24",
-  "notes": "Incoming calls pause music; pressing Play during a call resumes it when you choose.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.24/LocalMusic-0.12.24.apk",
-  "sha256": "321964CE7E6A9D7558FE7DCCE3BB6939EC92F3F85F8C9FCF692B7740ED0248AA"
+  "versionCode": 43,
+  "versionName": "0.12.26",
+  "notes": "Autoplay resumes after delayed refills, retries sooner, keeps the queue under 200 songs, and offers Balanced or Familiar recommendations. Not in the mood now affects only that song for one day.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.26/LocalMusic-0.12.26.apk",
+  "sha256": "E6C5AF60CD2EC4CEC10D4EBC233CA4CCE54A278BC45F4248D9547AE4AA13B4C7"
 }
