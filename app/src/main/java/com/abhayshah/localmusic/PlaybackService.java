@@ -128,6 +128,7 @@ public final class PlaybackService extends MediaSessionService {
     private boolean currentItemRecorded;
     private MediaItem previousTasteItem;
     private long previousTasteStarted;
+    private boolean currentTasteCompleted;
     private final Runnable recordCurrentItem = () -> {
         if (player != null && player.isPlaying() && !currentItemRecorded) {
             if(player.getCurrentMediaItem()!=null){MediaItem played=player.getCurrentMediaItem().buildUpon().setMediaMetadata(player.getMediaMetadata()).build();ListeningHistory.record(PlaybackService.this,played);}currentItemRecorded = true;
@@ -157,6 +158,7 @@ public final class PlaybackService extends MediaSessionService {
                 }
             }
             previousTasteItem=item;previousTasteStarted=android.os.SystemClock.elapsedRealtime();
+            currentTasteCompleted=false;
             currentItemRecorded = false; lastRecoveryId = ""; stateHandler.removeCallbacks(recordCurrentItem);
             if (player != null && player.isPlaying()) stateHandler.postDelayed(recordCurrentItem, 30_000);
         }
@@ -164,6 +166,12 @@ public final class PlaybackService extends MediaSessionService {
             if (isPlaying) consecutivePlaybackFailures = 0;
             stateHandler.removeCallbacks(recordCurrentItem);
             if (isPlaying && !currentItemRecorded) stateHandler.postDelayed(recordCurrentItem, 30_000);
+        }
+        @Override public void onPlaybackStateChanged(int playbackState) {
+            if(playbackState==Player.STATE_ENDED&&!currentTasteCompleted&&previousTasteItem!=null){
+                TasteProfile.record(PlaybackService.this,previousTasteItem,false);
+                currentTasteCompleted=true;
+            }
         }
         @Override public void onPlayerError(PlaybackException error) { recoverExpiredOnlineStream(error); }
         @Override public void onEvents(Player player, Player.Events events) {

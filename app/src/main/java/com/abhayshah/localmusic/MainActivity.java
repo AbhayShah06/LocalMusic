@@ -114,6 +114,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        acceptDesktopPairing(getIntent());
         AppDialogBuilder.dismissOrphanedDialogs();
         setContentView(R.layout.activity_main);
         findViewById(R.id.root).requestFocus();
@@ -202,7 +203,25 @@ public final class MainActivity extends Activity {
         main.postDelayed(this::connect, 300);
     }
 
-    @Override public void onStart() { super.onStart(); if (controller == null) connect();if(offlinePrompt!=null)offlinePrompt.start(); }
+    @Override public void onStart() { super.onStart(); DesktopSyncWorker.schedule(this); DesktopSyncWorker.now(this); if (controller == null) connect();if(offlinePrompt!=null)offlinePrompt.start(); }
+    private void acceptDesktopPairing(Intent intent) {
+        String key=intent==null?null:intent.getStringExtra("desktop_sync_key");
+        if(key==null)return;
+        try { DesktopSyncWorker.pair(this,key); Toast.makeText(this,"Desktop library sync connected",Toast.LENGTH_SHORT).show(); }
+        catch(IllegalArgumentException invalid){ Toast.makeText(this,invalid.getMessage(),Toast.LENGTH_LONG).show(); }
+        intent.removeExtra("desktop_sync_key");
+    }
+    private void showDesktopSync() {
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Pairing key from desktop app");
+        int pad=(int)(20*getResources().getDisplayMetrics().density);input.setPadding(pad,pad,pad,pad);
+        new AppDialogBuilder(this).setTitle("Connect LocalMusic Desktop")
+                .setMessage("Paste the pairing key from your laptop. Only encrypted playlists and recent songs are uploaded. Sync runs about every 15 minutes when online.")
+                .setView(input).setNegativeButton("Cancel",null)
+                .setPositiveButton("Connect",(dialog,button)->{
+                    try{DesktopSyncWorker.pair(this,input.getText().toString().trim());Toast.makeText(this,"Desktop sync connected",Toast.LENGTH_SHORT).show();}
+                    catch(IllegalArgumentException invalid){Toast.makeText(this,invalid.getMessage(),Toast.LENGTH_LONG).show();}
+                }).show();
+    }
     @Override public void onStop() { if(offlinePrompt!=null)offlinePrompt.stop();ticker.removeCallbacksAndMessages(null); if (activeJam == null) { if (controller != null) controller.removeListener(uiPlayerListener); if (controllerFuture != null) MediaController.releaseFuture(controllerFuture); controller = null; controllerFuture = null; } super.onStop(); }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
@@ -633,12 +652,14 @@ public final class MainActivity extends Activity {
         haptics.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean("haptics", checked).apply()); content.addView(haptics);
         android.widget.Switch autoplay = settingsSwitch("Autoplay recommendations", "Keep the queue moving with related music", prefs.getBoolean("autoplay", true));
         autoplay.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean("autoplay", checked).apply()); content.addView(autoplay);
+        content.addView(settingsAction("Recommendation mix", "familiar".equals(prefs.getString("radio_mode","balanced")) ? "Familiar · favor songs you have finished before" : "Balanced · related songs with some familiar picks", this::showRecommendationMode));
         android.widget.Switch explicit = settingsSwitch("Avoid clean and radio edits", "Prefer original explicit versions when available", prefs.getBoolean("avoid_clean", true));
         explicit.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean("avoid_clean", checked).apply()); content.addView(explicit);
 
         content.addView(settingsHeading("Library"));
         content.addView(settingsAction("Music source", "Choose streaming or music on this phone", this::chooseSource));
         content.addView(settingsAction("Import playlists", "Paste YouTube links, Spotify / Apple Music exports, or a song list", this::showImportOptions));
+        content.addView(settingsAction("Connect desktop", DesktopSyncWorker.paired(this)?"Encrypted wireless library sync is on":"Pair with LocalMusic on your laptop", this::showDesktopSync));
         content.addView(settingsAction("Appearance", "Dark palette accent and home card size", this::showHomeAppearance));
         content.addView(settingsAction("Equalizer", "Presets and five-band controls", this::openEqualizer));
         content.addView(settingsAction("Listening stats", "Top songs, artists and genres for any date range", ()->{if(!panelShowing("stats"))rememberPanel("stats",StatsPanel.show(this,io,main));}));
@@ -681,6 +702,15 @@ public final class MainActivity extends Activity {
         android.widget.Switch view = new android.widget.Switch(this); view.setText(title + "\n" + detail); view.setChecked(checked);
         view.setTextColor(android.graphics.Color.rgb(246, 241, 232)); view.setTextSize(16); view.setPadding(0, 12, 0, 12);
         return view;
+    }
+
+    private void showRecommendationMode(){
+        new AppDialogBuilder(this).setTitle("Recommendation mix")
+                .setItems(new String[]{"Balanced · a mix of known and new", "Familiar · favor songs you've finished"},(dialog,which)->{
+                    getSharedPreferences("settings",MODE_PRIVATE).edit().putString("radio_mode",which==1?"familiar":"balanced").apply();
+                    startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_REFRESH_RADIO));
+                    Toast.makeText(this,which==1?"Familiar picks preferred":"Balanced mix selected",Toast.LENGTH_SHORT).show();
+                }).show();
     }
 
     private View settingsAction(String title, String detail, Runnable action) {
@@ -901,7 +931,7 @@ public final class MainActivity extends Activity {
         DislikedStore.add(this,track);
         removeBlockedQueueEntries(track,true);
         startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_REFRESH_RADIO));
-        Toast.makeText(this,"Got it. More familiar picks for now; this song is out for a day.",Toast.LENGTH_SHORT).show();
+        Toast.makeText(this,"This song is out of recommendations for a day. The artist is unaffected.",Toast.LENGTH_SHORT).show();
     }
 
     private void toggleWrongUpload(Track track){
@@ -1132,7 +1162,7 @@ public final class MainActivity extends Activity {
         String text = intent.getStringExtra(Intent.EXTRA_TEXT); if (text != null && !text.trim().isEmpty()) showPlaylistPaste(text);
     }
 
-    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handlePlaylistShare(intent); if (intent.getBooleanExtra("show_download_activity", false)) showDownloadActivity(); openNotificationPlayer(); }
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); acceptDesktopPairing(intent); handlePlaylistShare(intent); if (intent.getBooleanExtra("show_download_activity", false)) showDownloadActivity(); openNotificationPlayer(); }
 
     private void choosePlaylistFile() {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)

@@ -49,6 +49,9 @@ final class TasteProfile {
         }
         return Math.max(-2,Math.min(2,artistScore))+songScore;
     }
+    int completedCount(Track track){
+        return SkipCooldown.completedCount(events,RecordingIdentity.key(track.title,track.artist),System.currentTimeMillis());
+    }
     /** Two recent skips hide this recording from automatic picks, regardless of upload ID.
      * A completed listen clears the cooldown; otherwise it expires after two weeks. */
     boolean suppresses(Track track){return suppresses(RecordingIdentity.key(track.title,track.artist));}

@@ -12,7 +12,7 @@
     { "name": "ROOM_SEARCH_LIMIT", "namespace_id": "51002", "simple": { "limit": 120, "period": 60 } },
     { "name": "ROOM_ACTION_LIMIT", "namespace_id": "51003", "simple": { "limit": 300, "period": 60 } }
   ],
-  "durable_objects": { "bindings": [{ "name": "JAM_ROOMS", "class_name": "JamRoom" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["JamRoom"] }],
+  "durable_objects": { "bindings": [{ "name": "JAM_ROOMS", "class_name": "JamRoom" }, { "name": "SYNC_VAULTS", "class_name": "SyncVault" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["JamRoom"] }, { "tag": "v2", "new_sqlite_classes": ["SyncVault"] }],
   "observability": { "enabled": true }
 }

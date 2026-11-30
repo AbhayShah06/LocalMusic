@@ -22,4 +22,10 @@ public final class SkipCooldownTest {
         assertFalse(SkipCooldown.suppresses(Arrays.asList(signal(SONG,false,now-1_000),signal(SONG,true,now-2_000),signal(SONG,true,now-3_000)),SONG,now));
         assertFalse(SkipCooldown.suppresses(Arrays.asList(signal(SONG,true,now-1_000),signal(SONG,false,now-2_000),signal(SONG,true,now-3_000)),SONG,now));
     }
+    @Test public void familiarModeCountsFinishedSongsButNotShortSkipsOrOldHabits(){
+        long now=100*SkipCooldown.DAY;
+        List<SkipCooldown.Signal> events=Arrays.asList(signal(SONG,false,now-1_000),signal(SONG,true,now-2_000),
+                signal(SONG,false,now-10*SkipCooldown.DAY),signal("drake|other",false,now-3_000),signal(SONG,false,now-91*SkipCooldown.DAY));
+        assertEquals(2,SkipCooldown.completedCount(events,SONG,now));
+    }
 }

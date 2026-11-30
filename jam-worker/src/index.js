@@ -16,6 +16,13 @@ export default {
     const cors = corsHeaders(request, env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/api/health") return json({ ok: true }, 200, cors);
+    const sync = url.pathname.match(/^\/api\/sync\/([a-f0-9]{64})\/phone$/);
+    if (sync && (request.method === "GET" || request.method === "PUT" || request.method === "DELETE")) {
+      const id = env.SYNC_VAULTS.idFromName(sync[1]);
+      const response = await env.SYNC_VAULTS.get(id).fetch(new Request("https://vault/phone", request));
+      const headers = new Headers(response.headers); Object.entries(cors).forEach(([key, value]) => headers.set(key, value));
+      return new Response(response.body, { status: response.status, headers });
+    }
     if (url.pathname === "/api/rooms" && request.method === "POST") {
       const limited = await limitRequest(env.ROOM_CREATION_LIMIT, request, cors);
       if (limited) return limited;
@@ -58,10 +65,30 @@ function corsHeaders(request, env) {
   const allowed = origin === env.SITE_ORIGIN || origin === "https://abhayshah06.github.io" || /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin) || origin.startsWith("http://localhost:");
   return {
     "access-control-allow-origin": allowed ? origin : env.SITE_ORIGIN,
-    "access-control-allow-methods": "GET,POST,OPTIONS",
+    "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
     "access-control-allow-headers": "content-type,authorization",
     "vary": "Origin"
   };
+}
+
+export class SyncVault extends DurableObject {
+  async fetch(request) {
+    if (request.method === "GET") {
+      const blob = await this.ctx.storage.get("phone");
+      return blob ? json(blob) : json({ error: "No phone snapshot yet" }, 404);
+    }
+    if (request.method === "PUT") {
+      const text = await request.text();
+      if (text.length > 1_000_000) return json({ error: "Snapshot too large" }, 413);
+      let value;
+      try { value = JSON.parse(text); } catch { return json({ error: "Invalid snapshot" }, 400); }
+      if (!/^[A-Za-z0-9_-]{16}$/.test(value.nonce || "") || !/^[A-Za-z0-9_-]{20,900000}$/.test(value.ciphertext || "")) return json({ error: "Invalid encrypted snapshot" }, 400);
+      await this.ctx.storage.put("phone", { nonce: value.nonce, ciphertext: value.ciphertext, updatedAt: Date.now() });
+      return json({ ok: true });
+    }
+    if (request.method === "DELETE") { await this.ctx.storage.delete("phone"); return json({ ok: true }); }
+    return json({ error: "Not found" }, 404);
+  }
 }
 
 export class JamRoom extends DurableObject {

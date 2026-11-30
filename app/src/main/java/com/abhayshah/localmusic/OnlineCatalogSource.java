@@ -287,7 +287,7 @@ final class OnlineCatalogSource implements CatalogSource {
                 String artist=RecordingIdentity.artist(remaining.get(i).artist);
                 Track candidate=remaining.get(i);
                 int score=counts.getOrDefault(artist,0)*100+(artist.equals(previous)?60:0)+(artist.equals(secondPrevious)?25:0)+(artist.equals(seedArtist)?35:0)
-                        +(recentSongs.contains(RecordingIdentity.key(candidate.title,candidate.artist))?85:0)
+                        +(recentSongs.contains(RecordingIdentity.key(candidate.title,candidate.artist))?25:0)
                         +(varietySeed==0?0:Math.floorMod(31*varietySeed+candidate.stableId.hashCode(),23))
                         +i*2;
                 if(score<bestScore){best=i;bestScore=score;}
