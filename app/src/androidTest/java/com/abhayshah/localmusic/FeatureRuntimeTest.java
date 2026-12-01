@@ -230,7 +230,7 @@ public class FeatureRuntimeTest {
             onView(org.hamcrest.Matchers.allOf(withText("Test Song fresh-home"),
                     isDescendantOfA(withContentDescription("Refresh home")))).perform(scrollTo()).check(matches(isDisplayed()));
             onView(withText("Artist mixes")).check(doesNotExist());
-            activity.onActivity(a->a.previewPersonalMix("Gesture Mix",Arrays.asList(fresh)));android.os.SystemClock.sleep(1000);onView(withContentDescription("Dismiss panel")).inRoot(androidx.test.espresso.matcher.RootMatchers.withDecorView(hasDescendant(withText("Gesture Mix")))).perform(swipeFromMiddle(false));awaitDismissed("Close mix");
+            activity.onActivity(a->a.previewPersonalMix("Gesture Mix",Arrays.asList(fresh)));android.os.SystemClock.sleep(1000);onView(withContentDescription("Dismiss panel")).inRoot(androidx.test.espresso.matcher.RootMatchers.withDecorView(hasDescendant(withText(org.hamcrest.Matchers.startsWith("Gesture Mix"))))).perform(swipeFromMiddle(false));awaitDismissed("Close mix");
             MediaController controller=connect();main(()->{controller.setMediaItem(fresh.toMediaItem());controller.prepare();controller.play();});await("Playback did not start",()->value(controller::isPlaying),10000);waitForPlayerTitle("Test Song fresh-home");
             onView(withId(R.id.miniArtwork)).perform(click());onView(withId(R.id.fullQueue)).inRoot(focusedDialog()).perform(click());
             onView(withContentDescription("Dismiss panel")).inRoot(androidx.test.espresso.matcher.RootMatchers.withDecorView(hasDescendant(withContentDescription("Close queue")))).perform(swipeFromMiddle(false));awaitDismissed("Close queue");
