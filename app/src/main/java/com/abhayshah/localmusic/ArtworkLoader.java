@@ -50,6 +50,24 @@ final class ArtworkLoader {
         });
     }
 
+    /** Decode artwork off the UI thread for a shareable listening card. */
+    static Bitmap load(android.content.Context context, Uri uri) {
+        if (uri == null) return null;
+        String key = uri.toString();
+        Bitmap cached = CACHE.get(key);
+        if (cached != null) return cached;
+        Bitmap bitmap;
+        if ("content".equals(uri.getScheme())) bitmap = decode(context, uri);
+        else {
+            File directory = new File(context.getCacheDir(), "artwork");
+            File file = new File(directory, digest(key) + ".img");
+            bitmap = decode(file);
+            if (bitmap == null && key.startsWith("https://") && download(key, directory, file)) bitmap = decode(file);
+        }
+        if (bitmap != null) CACHE.put(key, bitmap);
+        return bitmap;
+    }
+
     private static boolean download(String url, File directory, File destination) {
         if (!directory.exists() && !directory.mkdirs()) return false;
         File temporary = new File(directory, destination.getName() + ".part"); HttpURLConnection connection = null;

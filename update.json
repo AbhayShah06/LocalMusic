@@ -1,7 +1,7 @@
 {
-  "versionCode": 46,
-  "versionName": "0.12.29",
-  "notes": "Downloads opens the offline library with Shuffle and Favorite all actions. Empty playlists show varied starter songs. Added suggestions appear immediately. The main menu has a rounded dark design. Downloaded songs offer Remove download in the three-dot menu.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.29/LocalMusic-0.12.29.apk",
-  "sha256": "646160B1E75A27884BF513F8AD7399BA233BA02C4356A5B85BFAEA913220F7B6"
+  "versionCode": 47,
+  "versionName": "0.12.30",
+  "notes": "Start a Jam from the Now Playing song menu, including songs started from mixes. Jam guests can opt in to speaker playback for online streams. The song menu is a rounded action sheet. Your year in music adds shareable listening cards in Settings.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.30/LocalMusic-0.12.30.apk",
+  "sha256": "815AE8967A8A8DF1C7D28BC47D3E2A9797B90C37CFE9860CDC93D9AF0383215B"
 }

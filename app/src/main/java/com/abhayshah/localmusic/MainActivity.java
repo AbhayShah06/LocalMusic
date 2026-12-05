@@ -566,8 +566,8 @@ public final class MainActivity extends Activity {
     private void showCurrentSongActions(){
         Track current=currentTrack();if(current==null)return;Track track=current.original();
         String download=downloadActionLabel(track);
-        String favorite=FavoriteStore.contains(this,track)?"Remove favorite":"Add to favorites";
-        new AppDialogBuilder(this).setTitle(track.title).setItems(new String[]{download,"Add to playlist",favorite,"Open artist","Lyrics","Equalizer","Not in the mood for this",BlacklistedStore.contains(this,track)?"Allow this song":"Avoid this song",AvoidedStore.contains(this,track)?"Allow this upload":"Wrong audio/video"},(d,which)->{
+        SongActionSheet.show(this,track,download,FavoriteStore.contains(this,track),
+                BlacklistedStore.contains(this,track),AvoidedStore.contains(this,track),which->{
             if(which==0){if(download.equals("Remove download"))confirmRemoveDownload(track);else if(download.equals("Download activity"))showDownloadActivity();else requestDownload(track);}
             else if(which==1)addTrackToPlaylist(track);
             else if(which==2)toggleTrackFavorite(track);
@@ -576,8 +576,9 @@ public final class MainActivity extends Activity {
             else if(which==5)openEqualizer();
             else if(which==6)dislikeSong(track);
             else if(which==7)toggleAvoid(track);
-            else toggleWrongUpload(track);
-        }).show();
+            else if(which==8)toggleWrongUpload(track);
+            else startJam();
+        });
     }
 
     private void showLyrics(Track track) {
@@ -674,6 +675,7 @@ public final class MainActivity extends Activity {
         content.addView(settingsAction("Appearance", "Dark palette accent and home card size", this::showHomeAppearance));
         content.addView(settingsAction("Equalizer", "Presets and five-band controls", this::openEqualizer));
         content.addView(settingsAction("Listening stats", "Top songs, artists and genres for any date range", ()->{if(!panelShowing("stats"))rememberPanel("stats",StatsPanel.show(this,io,main));}));
+        content.addView(settingsAction("Your year in music", "Revisit and share your listening year", ()->{if(!panelShowing("wrapped"))rememberPanel("wrapped",WrappedPanel.show(this,io,main));}));
         content.addView(settingsAction("Avoided songs", "Manage songs and versions you do not want to hear", this::showAvoidedSongs));
         content.addView(settingsAction("Music permission", hasAudioPermission() ? "Allowed for on-device songs" : "Tap to allow on-device songs", () -> { if (hasAudioPermission()) openAppSettings(); else requestAudioPermission(); }));
 
@@ -1058,6 +1060,14 @@ public final class MainActivity extends Activity {
     private void startJam() {
         if (activeJam != null) { showJam(activeJam); return; }
         if (!jamStarting.compareAndSet(false,true)) return;
+        Track startingTrack = currentTrack();
+        if (startingTrack == null) {
+            jamStarting.set(false);
+            Toast.makeText(this, "Play a song first, then start a Jam", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        boolean sourceOnline = onlineMode;
+        List<Track> visibleTracks = new ArrayList<>(tracks);
         status.setText("PREPARING JAM");
         io.execute(() -> {
             try {
@@ -1081,7 +1091,7 @@ public final class MainActivity extends Activity {
                     }
                 }
                 if(room==null){
-                    catalog=loadJamCatalog();
+                    catalog=loadJamCatalog(startingTrack, sourceOnline, visibleTracks);
                     if (catalog.isEmpty()) throw new IllegalStateException("Your selected library is empty");
                     catalogJson=JamClient.hostCatalog(catalog);
                     room=new JamClient().create(catalog);
@@ -1101,15 +1111,32 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private List<Track> loadJamCatalog() {
-        if (onlineMode) {
-            List<Track> visible = new ArrayList<>(tracks);
-            if (visible.isEmpty()) throw new IllegalStateException("Search for music first, then start the Jam");
+    private List<Track> loadJamCatalog(Track startingTrack, boolean sourceOnline, List<Track> visibleTracks) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<Track> visible = new ArrayList<>();
+        if (startingTrack != null) {
+            Track now = startingTrack.original();
+            visible.add(now);
+            seen.add(now.stableId);
+        }
+        if (sourceOnline) {
+            for (Track track : visibleTracks) if (seen.add(track.stableId)) visible.add(track);
+            if (visible.size() < 8 && startingTrack != null && Track.originalId(startingTrack.stableId).startsWith("online:")) {
+                for (Track track : onlineSource().page(startingTrack.artist, 0, 35))
+                    if (seen.add(track.stableId)) visible.add(track);
+            }
+            if (visible.isEmpty()) throw new IllegalStateException("Play a song to start a Jam");
             return visible;
         }
-        List<Track> all = new ArrayList<>(); MediaStoreCatalogSource source = new MediaStoreCatalogSource(getContentResolver());
-        for (int offset = 0; offset < 1200; offset += 200) { List<Track> page = source.page("", offset, 200); all.addAll(page); if (page.size() < 200) break; }
-        return all;
+        MediaStoreCatalogSource source = new MediaStoreCatalogSource(getContentResolver());
+        for (int offset = 0; offset < 1200; offset += 200) {
+            List<Track> page;
+            try { page = source.page("", offset, 200); }
+            catch (SecurityException noLibraryPermission) { break; }
+            for (Track track : page) if (seen.add(track.stableId)) visible.add(track);
+            if (page.size() < 200) break;
+        }
+        return visible;
     }
 
     private void showJam(JamClient.Room room) {

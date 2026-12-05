@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10151a">
+  <title>Speaker test · LocalMusic Jam</title>
+  <link rel="icon" type="image/png" href="localmusic-logo.png">
+  <link rel="stylesheet" href="speaker-test.css">
+</head>
+<body>
+  <main>
+    <header>
+      <a href="./" class="back">← Jam</a>
+      <p class="eyebrow">LOCALMUSIC LAB</p>
+      <h1>Make two phones play together.</h1>
+      <p class="intro">This page tests timing with an eight-second beat. The main Jam page can play the host’s current stream. Each phone must opt in to audio.</p>
+    </header>
+    <section class="card">
+      <span class="step">01 / ROOM</span>
+      <label for="room">Room code</label>
+      <div class="roomEntry">
+        <input id="room" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC234">
+        <button id="join">Join</button>
+      </div>
+      <button id="create" class="secondary">Create a test room</button>
+      <p id="roomStatus" role="status">Open this page on both phones. Create a room on one, then enter its code on the other.</p>
+      <button id="share" class="textButton" hidden>Share room link</button>
+    </section>
+    <section class="card" id="audioCard">
+      <span class="step">02 / SOUND</span>
+      <h2>Use this phone as a speaker</h2>
+      <p>Tap below on each phone. You should hear a quiet click once a second. Set your volume yourself.</p>
+      <button id="enable" disabled>Enable speaker</button>
+      <button id="disable" class="secondary" hidden>Stop sound on this phone</button>
+      <p id="speakerStatus" role="status">Join a room first.</p>
+    </section>
+    <section class="card">
+      <span class="step">03 / SYNC</span>
+      <h2>Line up the beat</h2>
+      <p>After both phones are making sound, press Sync test. Wait for the countdown, then lock both screens and listen.</p>
+      <div class="controls"><button id="start" disabled>Sync test</button><button id="stop" class="secondary" disabled>End test</button></div>
+      <p id="syncStatus" role="status">Waiting for a room.</p>
+      <label for="delay">If this phone sounds early, delay it <output id="delayValue">0 ms</output></label>
+      <input id="delay" type="range" min="-300" max="300" step="10" value="0">
+      <p class="fine">A locked browser may suspend clock checks. Sound can keep playing while fine correction waits until you unlock. Bluetooth speakers add their own delay.</p>
+    </section>
+  </main>
+  <audio id="tone" src="sync-test.wav" preload="auto" loop playsinline></audio>
+  <script src="config.js"></script>
+  <script src="speaker-sync.js"></script>
+  <script src="speaker-test.js"></script>
+</body>
+</html>

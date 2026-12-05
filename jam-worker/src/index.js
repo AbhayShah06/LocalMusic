@@ -39,7 +39,7 @@ export default {
     if (request.method === "POST" && suffix === "/search") {
       const limited = await limitRequest(env.ROOM_SEARCH_LIMIT, request, cors, roomCode);
       if (limited) return limited;
-    } else if (request.method === "POST" && (suffix === "/queue" || suffix === "/control")) {
+    } else if (request.method === "POST" && (suffix === "/queue" || suffix === "/control" || suffix === "/speaker-test" || suffix === "/speaker")) {
       const limited = await limitRequest(env.ROOM_ACTION_LIMIT, request, cors, roomCode);
       if (limited) return limited;
     }
@@ -101,6 +101,9 @@ export class JamRoom extends DurableObject {
     if (url.pathname === "/queue" && request.method === "POST") return this.add(request);
     if (url.pathname === "/control" && request.method === "POST") return this.control(request);
     if (url.pathname === "/playback" && request.method === "POST") return this.playback(request);
+    if (url.pathname === "/time" && request.method === "GET") return this.time();
+    if (url.pathname === "/speaker-test" && request.method === "POST") return this.speakerTest(request);
+    if (url.pathname === "/speaker" && request.method === "POST") return this.speaker(request);
     if (url.pathname === "/search" && request.method === "POST") return this.search(request);
     const results = url.pathname.match(/^\/search\/([a-f0-9-]{36})\/results$/);
     if (results && request.method === "POST") return this.searchResults(request, results[1]);
@@ -165,7 +168,55 @@ export class JamRoom extends DurableObject {
     const currentIndex = Math.max(-1, Math.min(queue.length - 1, Number(input.currentIndex) || 0));
     const upcoming = queue.length ? queue.slice(currentIndex + 1) : Array.isArray(input.upcoming) ? input.upcoming.slice(0, 200).map(cleanItem) : [];
     const queueOffset = Math.max(0, Math.min(100000, Number(input.queueOffset) || 0));
-    room.playback = { title: String(input.title || "").slice(0, 160), artist: String(input.artist || "").slice(0, 160), artwork: safeArtwork(input.artwork), playing: Boolean(input.playing), queue, currentIndex, queueOffset, upcoming, sequence, positionMs: Math.max(0, Number(input.positionMs) || 0), durationMs: Math.max(0, Number(input.durationMs) || 0), positionUpdatedAt: Date.now() }; room.updatedAt = Date.now(); room.revision += 1; await this.ctx.storage.put("room", room); this.broadcast(room); return json({ ok: true, revision: room.revision });
+    room.playback = { title: String(input.title || "").slice(0, 160), artist: String(input.artist || "").slice(0, 160), artwork: safeArtwork(input.artwork), trackId: String(input.trackId || "").slice(0, 700), audioUrl: safeAudio(input.audioUrl), playing: Boolean(input.playing), queue, currentIndex, queueOffset, upcoming, sequence, positionMs: Math.max(0, Number(input.positionMs) || 0), durationMs: Math.max(0, Number(input.durationMs) || 0), positionUpdatedAt: Date.now() }; room.updatedAt = Date.now(); room.revision += 1; await this.ctx.storage.put("room", room); this.broadcast(room); return json({ ok: true, revision: room.revision });
+  }
+
+  async speaker(request) {
+    const room = await this.ctx.storage.get("room");
+    if (!room) return json({ error: "Jam not found" }, 404);
+    if (!room.active) return json({ error: "This Jam is closed" }, 410);
+    const input = await request.json().catch(() => ({}));
+    const clientId = String(input.clientId || "");
+    if (!/^[a-f0-9-]{36}$/.test(clientId)) return json({ error: "Invalid speaker" }, 400);
+    const now = Date.now();
+    room.speakers ||= {};
+    for (const [id, seen] of Object.entries(room.speakers)) if (now - seen > 45_000) delete room.speakers[id];
+    const wasRequested = Object.keys(room.speakers).length > 0;
+    if (input.enabled === true && !room.speakers[clientId] && Object.keys(room.speakers).length >= 32)
+      return json({ error: "This Jam has enough speakers connected" }, 409);
+    if (input.enabled === true) room.speakers[clientId] = now;
+    else delete room.speakers[clientId];
+    const requested = Object.keys(room.speakers).length > 0;
+    if (requested !== wasRequested) { room.revision += 1; room.updatedAt = now; }
+    await this.ctx.storage.put("room", room);
+    if (requested !== wasRequested) this.broadcast(room);
+    return json({ ok: true, speakerRequested: requested });
+  }
+
+  time() {
+    const receivedAt = Date.now();
+    return json({ receivedAt, sentAt: Date.now() }, 200, { "cache-control": "no-store" });
+  }
+
+  async speakerTest(request) {
+    const room = await this.ctx.storage.get("room");
+    if (!room) return json({ error: "Jam not found" }, 404);
+    if (!room.active) return json({ error: "This Jam is closed" }, 410);
+    const input = await request.json().catch(() => ({}));
+    const action = String(input.action || "");
+    if (action !== "start" && action !== "stop") return json({ error: "Unknown speaker test action" }, 400);
+    const now = Date.now();
+    if (now - Number(room.speakerTest?.updatedAt || 0) < 1500) return json({ error: "Wait a moment before restarting the test" }, 429);
+    room.speakerTest = {
+      epoch: Number(room.speakerTest?.epoch || 0) + 1,
+      playing: action === "start",
+      startAt: action === "start" ? now + 3000 : 0,
+      updatedAt: now,
+      audio: "built-in-test-tone"
+    };
+    room.updatedAt = now; room.revision += 1;
+    await this.ctx.storage.put("room", room); this.broadcast(room);
+    return json({ ok: true, speakerTest: room.speakerTest }, 200);
   }
 
   async search(request) {
@@ -242,6 +293,14 @@ function sanitizeCatalog(value) {
   }
   return catalog;
 }
-function publicRoom(room, host) { const value = { active: room.active, createdAt: room.createdAt, updatedAt: room.updatedAt, catalog: room.catalog, queue: room.queue, searches: room.searches || [], playback: room.playback || { title: "", artist: "", playing: false, upcoming: [] }, revision: room.revision }; if (host) value.controls = room.controls || []; return value; }
+function publicRoom(room, host) { const value = { active: room.active, createdAt: room.createdAt, updatedAt: room.updatedAt, catalog: room.catalog, queue: room.queue, searches: room.searches || [], playback: room.playback || { title: "", artist: "", playing: false, upcoming: [] }, speakerRequested: Object.values(room.speakers || {}).some(seen => Date.now() - seen < 45_000), speakerTest: room.speakerTest || null, revision: room.revision }; if (host) value.controls = room.controls || []; return value; }
 function authorized(request, hostToken) { return request.headers.get("authorization") === `Bearer ${hostToken}`; }
 function safeArtwork(value) { const url = String(value || "").slice(0, 900); return /^https:\/\//.test(url) ? url : ""; }
+function safeAudio(value) {
+  const text = String(value || "");
+  if (text.length > 3000) return "";
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && (url.hostname === "googlevideo.com" || url.hostname.endsWith(".googlevideo.com") || url.hostname === "sndcdn.com" || url.hostname.endsWith(".sndcdn.com")) ? text : "";
+  } catch { return ""; }
+}

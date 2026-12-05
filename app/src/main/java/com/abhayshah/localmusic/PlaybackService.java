@@ -78,6 +78,7 @@ public final class PlaybackService extends MediaSessionService {
     private final Map<String, ResolvedJamTrack> jamResolved = new ConcurrentHashMap<>();
     private int jamCommitCursor;
     private volatile JamClient.Room jamRoom;
+    private volatile boolean jamSpeakerRequested;
     private volatile boolean jamRequestRunning;
     private volatile String lastRecoveryId = "";
     private int consecutivePlaybackFailures;
@@ -89,7 +90,10 @@ public final class PlaybackService extends MediaSessionService {
         if (player.getCurrentMediaItem() != null && waiting.mediaId.equals(player.getCurrentMediaItem().mediaId)
                 && !player.hasNextMediaItem()) stopAfterUnavailableItem();
     };
-    private final java.util.concurrent.atomic.AtomicLong jamPlaybackSequence = new java.util.concurrent.atomic.AtomicLong();
+    // Persisted rooms outlive this process. A fresh host must publish a sequence
+    // greater than the one the Worker last saw before it restarted.
+    private final java.util.concurrent.atomic.AtomicLong jamPlaybackSequence =
+            new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
     private final java.util.concurrent.atomic.AtomicBoolean jamPublishRunning = new java.util.concurrent.atomic.AtomicBoolean();
     private boolean jamPublishPending;
     private long lastJamPositionPublish;
@@ -112,6 +116,10 @@ public final class PlaybackService extends MediaSessionService {
                     JamClient.State state = new JamClient().state(room);
                     stateHandler.post(() -> {
                         if (jamRoom != room || destroyed) return;
+                        if (jamSpeakerRequested != state.speakerRequested) {
+                            jamSpeakerRequested = state.speakerRequested;
+                            publishJamPlayback();
+                        }
                         for (JamClient.Entry entry : state.entries) if (jamEntries.add(entry.id)) addJamTrack(entry);
                         for (JamClient.Control control : state.controls) if (jamControls.add(control.id)) applyJamControl(control);
                         for (JamClient.Search search : state.searches) if (search.pending && jamSearches.add(search.id)) jamIo.execute(() -> {
@@ -255,12 +263,13 @@ public final class PlaybackService extends MediaSessionService {
                 for (int i = 0; i < catalog.length(); i++) { JSONObject item = catalog.getJSONObject(i); String art = item.optString("artwork"); Track track = new Track(item.getString("id"), Uri.parse(item.getString("uri")), item.optString("title"), item.optString("artist"), item.optString("album"), art.isEmpty() ? null : Uri.parse(art)); jamCatalog.put(track.stableId, track); }
             } catch (Exception ignored) { }
             jamRoom = new JamClient.Room(intent.getStringExtra(EXTRA_JAM_CODE), intent.getStringExtra(EXTRA_JAM_TOKEN));
+            jamSpeakerRequested = false;
             jamPublishPending = false;
             lastJamPositionPublish = 0;
             stateHandler.removeCallbacks(jamPoll); stateHandler.post(jamPoll);
             publishJamPlayback();
         } else if (intent != null && ACTION_STOP_JAM.equals(intent.getAction())) {
-            jamRoom = null; stateHandler.removeCallbacks(jamPoll);
+            jamRoom = null; jamSpeakerRequested = false; stateHandler.removeCallbacks(jamPoll);
         } else if (intent != null && ACTION_PUBLISH_JAM.equals(intent.getAction())) {
             publishJamPlayback();
         }
@@ -474,7 +483,25 @@ public final class PlaybackService extends MediaSessionService {
         boolean playing = player.isPlaying(); long sequence = jamPlaybackSequence.incrementAndGet();
         long position = Math.max(0, player.getCurrentPosition()), duration = player.getDuration();
         lastJamPositionPublish = android.os.SystemClock.elapsedRealtime();
-        jamIo.execute(() -> { try { new JamClient().publishPlayback(room, title, artist, artwork, playing, queue, currentIndex, sequence, position, duration > 0 && duration != C.TIME_UNSET ? duration : 0, queueOffset); } catch (Exception ignored) { } finally { stateHandler.post(() -> { jamPublishRunning.set(false); if (jamPublishPending && jamRoom != null && !destroyed) { jamPublishPending = false; publishJamPlayback(); } }); } });
+        String trackId = currentItem == null ? "" : Track.originalId(currentItem.mediaId);
+        boolean speakerRequested = jamSpeakerRequested;
+        jamIo.execute(() -> {
+            try {
+                if (jamRoom != room || destroyed) return;
+                String audioUrl = "";
+                if (speakerRequested && trackId.startsWith("online:") && currentItem != null) {
+                    String resolved = currentItem.localConfiguration == null ? "" : currentItem.localConfiguration.uri.toString();
+                    Uri stream = Uri.parse(resolved);
+                    String host = stream.getHost() == null ? "" : stream.getHost().toLowerCase(java.util.Locale.ROOT);
+                    if ("https".equalsIgnoreCase(stream.getScheme()) &&
+                            (host.equals("googlevideo.com") || host.endsWith(".googlevideo.com") ||
+                             host.equals("sndcdn.com") || host.endsWith(".sndcdn.com"))) audioUrl = resolved;
+                    else audioUrl = new OnlineCatalogSource().resolve(new Track(trackId, Uri.EMPTY, title, artist, "", current.artworkUri)).playbackUri.toString();
+                }
+                new JamClient().publishPlayback(room, title, artist, artwork, playing, queue, currentIndex, sequence, position, duration > 0 && duration != C.TIME_UNSET ? duration : 0, queueOffset, trackId, audioUrl);
+            } catch (Exception ignored) { }
+            finally { stateHandler.post(() -> { jamPublishRunning.set(false); if (jamPublishPending && jamRoom != null && !destroyed) { jamPublishPending = false; publishJamPlayback(); } }); }
+        });
     }
 
     private void resumePlayer() {

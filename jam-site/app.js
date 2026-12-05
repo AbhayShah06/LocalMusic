@@ -34,6 +34,7 @@
       if (!response.ok) throw new Error(body.error || "Jam not found");
       state.room = room; state.guest = guest; acceptRoom(body.room); localStorage.setItem("jamGuest", guest);
       history.replaceState({}, "", `?room=${room}`); $("setup").hidden = true; $("jam").hidden = false; $("roomLabel").textContent = `ROOM ${room}`;
+      $("speakerLab").href = `speaker-test.html?room=${encodeURIComponent(room)}`;
       render(); connect();
     } catch (error) { fail(error.message || "Could not join this Jam."); }
   }
@@ -47,7 +48,7 @@
   }
   function acceptRoom(room) { if (state.data && Number(room.revision) < Number(state.data.revision)) return false; state.data = room; return true; }
 
-  function render() { renderTracks(); renderQueue(); $("liveDot").style.background = state.data.active ? "#52d68a" : "#777"; if (!state.data.active) toast("This Jam has ended"); }
+  function render() { renderTracks(); renderQueue(); window.dispatchEvent(new CustomEvent("jam-state", { detail: { room: state.room, data: state.data } })); $("liveDot").style.background = state.data.active ? "#52d68a" : "#777"; if (!state.data.active) toast("This Jam has ended"); }
   function renderTracks() {
     if (!state.data) return;
     const query = $("search").value.trim().toLowerCase();
