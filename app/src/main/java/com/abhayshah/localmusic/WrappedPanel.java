@@ -23,6 +23,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.core.content.FileProvider;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.time.LocalDate;
@@ -41,6 +43,13 @@ final class WrappedPanel {
         root.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 14));
         root.setBackgroundColor(0xff0c1014);
         root.setContentDescription("Your year in music");
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            int topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top;
+            int bottomInset = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
+            root.setPadding(dp(activity, 16), dp(activity, 12) + topInset,
+                    dp(activity, 16), dp(activity, 14) + bottomInset);
+            return insets;
+        });
         LinearLayout top = new LinearLayout(activity);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView close = button(activity, "Close");
@@ -159,6 +168,7 @@ final class WrappedPanel {
         dialog.setOnDismissListener(v -> request[0]++);
         dialog.show();
         if (window != null) window.setLayout(-1, -1);
+        ViewCompat.requestApplyInsets(root);
         load.run();
         return dialog;
     }
