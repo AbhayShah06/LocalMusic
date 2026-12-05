@@ -4,7 +4,7 @@
   "functions": {
     "api/search.py": {
       "maxDuration": 20,
-      "includeFiles": "{index.html,styles.css,app.js,config.js,localmusic-logo.png}"
+      "includeFiles": "{index.html,styles.css,queue.css,app.js,config.js,localmusic-logo.png,speaker.js,speaker-sync.js,speaker-test.html,speaker-test.css,speaker-test.js,sync-test.wav}"
     },
     "api/mix.py": {
       "maxDuration": 20
