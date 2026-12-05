@@ -15,7 +15,15 @@
     return value;
   };
   const rate = error => Math.abs(error) <= .035 ? 1 : error > 0 ? .98 : 1.02;
-  const api = { sample, phase, drift, rate };
+  // Seeking a remote stream on every clock tick discards its buffer. Only a
+  // large discontinuity merits a seek; smaller drift is corrected gradually.
+  const correction = (actual, expected, readyState, seeking, now, lastSeek) => {
+    const error = actual - expected;
+    if (readyState < 3 || seeking) return { seek: false, rate: 1 };
+    if (Math.abs(error) > 3 && now - lastSeek > 12000) return { seek: true, rate: 1 };
+    return { seek: false, rate: Math.abs(error) < .08 ? 1 : error > 0 ? .96 : 1.04 };
+  };
+  const api = { sample, phase, drift, rate, correction };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LocalMusicSpeakerSync = api;
 })(globalThis);

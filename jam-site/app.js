@@ -34,7 +34,6 @@
       if (!response.ok) throw new Error(body.error || "Jam not found");
       state.room = room; state.guest = guest; acceptRoom(body.room); localStorage.setItem("jamGuest", guest);
       history.replaceState({}, "", `?room=${room}`); $("setup").hidden = true; $("jam").hidden = false; $("roomLabel").textContent = `ROOM ${room}`;
-      $("speakerLab").href = `speaker-test.html?room=${encodeURIComponent(room)}`;
       render(); connect();
     } catch (error) { fail(error.message || "Could not join this Jam."); }
   }

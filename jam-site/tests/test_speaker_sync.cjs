@@ -10,4 +10,8 @@ assert.ok(Math.abs(sync.drift(.04, 7.96, 8) - .08) < .0001);
 assert.equal(sync.rate(.02), 1);
 assert.equal(sync.rate(.08), .98);
 assert.equal(sync.rate(-.08), 1.02);
+assert.deepEqual(sync.correction(2, 5, 2, false, 20000, 0), { seek: false, rate: 1 });
+assert.deepEqual(sync.correction(2, 5.1, 4, false, 20000, 0), { seek: true, rate: 1 });
+assert.deepEqual(sync.correction(2, 5.1, 4, false, 21000, 20000), { seek: false, rate: 1.04 });
+assert.deepEqual(sync.correction(2, 2.2, 4, true, 21000, 0), { seek: false, rate: 1 });
 console.log("Speaker clock math passed");

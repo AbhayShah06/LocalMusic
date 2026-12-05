@@ -6,7 +6,7 @@
   const API = String(window.LOCALMUSIC_JAM_API || "").replace(/\/$/, "");
   const sync = window.LocalMusicSpeakerSync;
   const clientId = crypto.randomUUID ? crypto.randomUUID() : "00000000-0000-4000-8000-" + Math.random().toString(16).slice(2).padEnd(12, "0").slice(0, 12);
-  let room = "", snapshot = null, enabled = false, needsGesture = false, offset = 0, activeUrl = "", failedUrl = "", heartbeat = null;
+  let room = "", snapshot = null, enabled = false, needsGesture = false, offset = 0, activeUrl = "", failedUrl = "", heartbeat = null, initialSeek = false, lastSeek = 0, playPending = false;
   audio.volume = .25;
 
   async function tellServer(on) {
@@ -50,6 +50,8 @@
     if (activeUrl !== playback.audioUrl) {
       activeUrl = playback.audioUrl;
       failedUrl = "";
+      initialSeek = true;
+      lastSeek = 0;
       audio.src = activeUrl;
       audio.load();
       if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: playback.title || "Jam", artist: playback.artist || "LocalMusic", artwork: playback.artwork ? [{ src: playback.artwork }] : [] });
@@ -57,20 +59,29 @@
     if (failedUrl === activeUrl) return;
     if (audio.readyState < 1) { status.textContent = "Buffering this song…"; return; }
     const target = expected(playback);
-    if (audio.readyState >= 1 && Number.isFinite(audio.duration)) {
+    if (Number.isFinite(audio.duration)) {
       const bounded = Math.min(Math.max(0, audio.duration - .2), target);
-      if (Math.abs(audio.currentTime - bounded) > .18) audio.currentTime = bounded;
-      else audio.playbackRate = sync.rate(audio.currentTime - bounded);
+      if (initialSeek) {
+        audio.currentTime = bounded;
+        initialSeek = false;
+        lastSeek = Date.now();
+      } else {
+        const plan = sync.correction(audio.currentTime, bounded, audio.readyState, audio.seeking, Date.now(), lastSeek);
+        if (plan.seek) { audio.currentTime = bounded; lastSeek = Date.now(); }
+        else audio.playbackRate = plan.rate;
+      }
     }
     if (!playback.playing) { audio.pause(); status.textContent = "Paused by the host"; return; }
-    if (audio.paused && !needsGesture) {
+    if (audio.paused && !needsGesture && !playPending) {
+      playPending = true;
       try { await audio.play(); status.textContent = "Playing with the Jam. Keep this page open for the best sync."; }
       catch { needsGesture = true; button.textContent = "Tap to allow sound"; status.textContent = "Your browser needs another tap to start audio."; }
+      finally { playPending = false; }
     }
   }
   async function stop() {
     enabled = false; needsGesture = false; clearInterval(heartbeat); heartbeat = null;
-    audio.pause(); audio.removeAttribute("src"); audio.load(); activeUrl = ""; failedUrl = "";
+    audio.pause(); audio.removeAttribute("src"); audio.load(); activeUrl = ""; failedUrl = ""; initialSeek = false; playPending = false;
     button.textContent = "Use this phone as a speaker";
     status.textContent = "Speaker off";
     try { await tellServer(false); } catch { }
@@ -95,6 +106,8 @@
     } catch (error) { enabled = false; button.textContent = "Use this phone as a speaker"; status.textContent = error.message || "Could not start speaker"; }
   });
   audio.addEventListener("error", () => { if (enabled) { failedUrl = activeUrl; status.textContent = "This stream could not play on this phone. Try the next song."; } });
+  audio.addEventListener("waiting", () => { if (enabled) status.textContent = "Buffering…"; });
+  audio.addEventListener("playing", () => { if (enabled) status.textContent = "Playing with the Jam"; });
   audio.addEventListener("loadedmetadata", follow);
   window.addEventListener("jam-state", event => { room = event.detail.room; snapshot = event.detail.data; follow(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && enabled) { tellServer(true).catch(() => {}); readClock().then(follow); } });
