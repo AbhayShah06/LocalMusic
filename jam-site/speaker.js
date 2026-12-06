@@ -2,12 +2,36 @@
 (() => {
   const button = document.getElementById("speakerButton");
   const status = document.getElementById("speakerStatus");
+  const wakeStatus = document.getElementById("speakerWakeStatus");
+  const delayInput = document.getElementById("speakerDelay");
+  const delayValue = document.getElementById("speakerDelayValue");
   const audio = document.getElementById("speakerAudio");
   const API = String(window.LOCALMUSIC_JAM_API || "").replace(/\/$/, "");
   const sync = window.LocalMusicSpeakerSync;
   const clientId = crypto.randomUUID ? crypto.randomUUID() : "00000000-0000-4000-8000-" + Math.random().toString(16).slice(2).padEnd(12, "0").slice(0, 12);
-  let room = "", snapshot = null, enabled = false, needsGesture = false, offset = 0, activeUrl = "", failedUrl = "", heartbeat = null, initialSeek = false, lastSeek = 0, playPending = false;
+  let room = "", snapshot = null, enabled = false, needsGesture = false, offset = 0, activeUrl = "", failedUrl = "", heartbeat = null, heartbeatTicks = 0, initialSeek = false, lastSeek = 0, playPending = false, wakeLock = null;
+  let delayMs = Math.max(-400, Math.min(400, Number(localStorage.getItem("jamSpeakerDelayMs")) || 0));
+  delayInput.value = String(delayMs);
+  delayValue.textContent = `${delayMs > 0 ? "+" : ""}${delayMs} ms`;
+  delayInput.addEventListener("input", () => {
+    delayMs = Number(delayInput.value);
+    delayValue.textContent = `${delayMs > 0 ? "+" : ""}${delayMs} ms`;
+    localStorage.setItem("jamSpeakerDelayMs", String(delayMs));
+    follow();
+  });
   audio.volume = .25;
+
+  async function keepScreenAwake() {
+    if (!enabled || document.hidden || wakeLock) return;
+    if (!navigator.wakeLock?.request) { wakeStatus.textContent = "This browser cannot keep the screen awake. Set Auto-Lock manually."; return; }
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      if (!enabled) { await lock.release(); return; }
+      wakeLock = lock;
+      wakeStatus.textContent = "Screen stays awake while this speaker is on. Lower brightness to save battery.";
+      lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; });
+    } catch { wakeStatus.textContent = "Screen wake was blocked. Set Auto-Lock manually if sound stops."; }
+  }
 
   async function tellServer(on) {
     if (!room) return;
@@ -36,7 +60,14 @@
   }
   function expected(playback) {
     const elapsed = playback.playing ? Math.max(0, Date.now() + offset - Number(playback.positionUpdatedAt || Date.now())) : 0;
-    return Math.max(0, (Number(playback.positionMs || 0) + elapsed) / 1000);
+    return Math.max(0, (Number(playback.positionMs || 0) + elapsed - delayMs) / 1000);
+  }
+  function targetInBuffer(target) {
+    try {
+      for (let i = 0; i < audio.buffered.length; i++)
+        if (target >= audio.buffered.start(i) && target + .35 <= audio.buffered.end(i)) return true;
+    } catch { }
+    return false;
   }
   async function follow() {
     if (!enabled || !snapshot) return;
@@ -66,7 +97,7 @@
         initialSeek = false;
         lastSeek = Date.now();
       } else {
-        const plan = sync.correction(audio.currentTime, bounded, audio.readyState, audio.seeking, Date.now(), lastSeek);
+        const plan = sync.correction(audio.currentTime, bounded, audio.readyState, audio.seeking, Date.now(), lastSeek, targetInBuffer(bounded));
         if (plan.seek) { audio.currentTime = bounded; lastSeek = Date.now(); }
         else audio.playbackRate = plan.rate;
       }
@@ -81,6 +112,8 @@
   }
   async function stop() {
     enabled = false; needsGesture = false; clearInterval(heartbeat); heartbeat = null;
+    const lock = wakeLock; wakeLock = null; if (lock) lock.release().catch(() => {});
+    wakeStatus.textContent = "";
     audio.pause(); audio.removeAttribute("src"); audio.load(); activeUrl = ""; failedUrl = ""; initialSeek = false; playPending = false;
     button.textContent = "Use this phone as a speaker";
     status.textContent = "Speaker off";
@@ -98,18 +131,22 @@
     if (!room) { status.textContent = "Join the Jam first."; return; }
     enabled = true; button.textContent = "Stop speaker";
     status.textContent = "Connecting to the host…";
+    keepScreenAwake();
     try {
       await tellServer(true);
       await readClock();
-      if (!heartbeat) heartbeat = setInterval(() => { tellServer(true).catch(() => {}); readClock().catch(() => {}); }, 15000);
+      if (!heartbeat) heartbeat = setInterval(() => {
+        tellServer(true).catch(() => {});
+        if (++heartbeatTicks % 4 === 0) readClock().catch(() => {});
+      }, 15000);
       await follow();
-    } catch (error) { enabled = false; button.textContent = "Use this phone as a speaker"; status.textContent = error.message || "Could not start speaker"; }
+    } catch (error) { await stop(); status.textContent = error.message || "Could not start speaker"; }
   });
   audio.addEventListener("error", () => { if (enabled) { failedUrl = activeUrl; status.textContent = "This stream could not play on this phone. Try the next song."; } });
   audio.addEventListener("waiting", () => { if (enabled) status.textContent = "Buffering…"; });
   audio.addEventListener("playing", () => { if (enabled) status.textContent = "Playing with the Jam"; });
   audio.addEventListener("loadedmetadata", follow);
   window.addEventListener("jam-state", event => { room = event.detail.room; snapshot = event.detail.data; follow(); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && enabled) { tellServer(true).catch(() => {}); readClock().then(follow); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && enabled) { keepScreenAwake(); tellServer(true).catch(() => {}); readClock().then(follow); } });
   setInterval(() => { if (enabled && !document.hidden) follow(); }, 1200);
 })();

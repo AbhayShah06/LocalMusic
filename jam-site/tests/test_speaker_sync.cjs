@@ -14,4 +14,6 @@ assert.deepEqual(sync.correction(2, 5, 2, false, 20000, 0), { seek: false, rate:
 assert.deepEqual(sync.correction(2, 5.1, 4, false, 20000, 0), { seek: true, rate: 1 });
 assert.deepEqual(sync.correction(2, 5.1, 4, false, 21000, 20000), { seek: false, rate: 1.04 });
 assert.deepEqual(sync.correction(2, 2.2, 4, true, 21000, 0), { seek: false, rate: 1 });
+assert.deepEqual(sync.correction(2, 2.6, 4, false, 20000, 0, true), { seek: true, rate: 1 });
+assert.deepEqual(sync.correction(2, 2.6, 4, false, 20000, 0, false), { seek: false, rate: 1.04 });
 console.log("Speaker clock math passed");
