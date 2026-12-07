@@ -42,8 +42,11 @@ public class PlaylistEditingTest {
             onView(withText("Similar song in playlist")).inRoot(focusedDialog()).check(matches(isDisplayed()));
             onView(withText("No")).inRoot(focusedDialog()).perform(click());
             assertEquals(1,context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).size());
+            // The app deliberately ignores a rapid tap at the same screen position in a new dialog.
+            android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);
             scenario.onActivity(activity->save(activity,name,ross));
             onView(withText("Add anyway")).inRoot(focusedDialog()).perform(click());
+            assertEquals(2,context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).size());
             scenario.onActivity(activity->save(activity,name,ross));
             assertEquals(2,context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).size());
             assertEquals(2,new org.json.JSONArray(context.getSharedPreferences("library",0).getString("playlist_order:"+name,"[]")).length());
