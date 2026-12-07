@@ -29,7 +29,7 @@
 
     <section id="jam" hidden>
       <div class="roomline"><span id="liveDot"></span><strong id="roomLabel"></strong><button id="share">Share</button></div>
-      <div class="speakerControl"><button id="speakerButton" type="button">Use this phone as a speaker</button><span id="speakerStatus" role="status">Sound stays off until you turn it on here. Start at a comfortable volume.</span><span id="speakerWakeStatus" role="status"></span><details class="speakerTuning"><summary>Adjust sync</summary><label for="speakerDelay">Early: move right · Late: move left <output id="speakerDelayValue">0 ms</output></label><input id="speakerDelay" type="range" min="-400" max="400" step="20" value="0"></details><audio id="speakerAudio" playsinline preload="none"></audio></div>
+      <div class="speakerControl"><button id="speakerButton" type="button">Use this phone as a speaker</button><span id="speakerStatus" role="status">Sound stays off until you turn it on here. Start at a comfortable volume.</span><span id="speakerWakeStatus" role="status"></span><audio id="speakerAudio" playsinline preload="none"></audio></div>
       <div class="searchbox"><input id="search" type="search" placeholder="Search any song or artist" autocomplete="off"><span id="resultCount"></span></div>
       <p id="searchStatus" class="searchStatus" aria-live="polite"></p>
       <div id="results" class="tracklist"></div>
@@ -47,8 +47,8 @@
     </section>
   </main>
   <script src="config.js"></script>
-  <script src="speaker-sync.js?v=2"></script>
-  <script src="speaker.js?v=3"></script>
+  <script src="speaker-sync.js?v=3"></script>
+  <script src="speaker.js?v=4"></script>
   <script src="app.js"></script>
 </body>
 </html>

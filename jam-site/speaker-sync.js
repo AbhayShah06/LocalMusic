@@ -20,8 +20,8 @@
   const correction = (actual, expected, readyState, seeking, now, lastSeek, targetBuffered = false) => {
     const error = actual - expected;
     if (readyState < 3 || seeking) return { seek: false, rate: 1 };
-    if (Math.abs(error) > .45 && targetBuffered && now - lastSeek > 8000) return { seek: true, rate: 1 };
-    if (Math.abs(error) > 3 && now - lastSeek > 12000) return { seek: true, rate: 1 };
+    if (Math.abs(error) > .45 && targetBuffered && now - lastSeek > 1200) return { seek: true, rate: 1 };
+    if (Math.abs(error) > 3 && now - lastSeek > 3000) return { seek: true, rate: 1 };
     return { seek: false, rate: Math.abs(error) < .08 ? 1 : error > 0 ? .96 : 1.04 };
   };
   const api = { sample, phase, drift, rate, correction };

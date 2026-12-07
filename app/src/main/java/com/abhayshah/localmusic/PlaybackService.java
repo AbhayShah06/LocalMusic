@@ -482,6 +482,7 @@ public final class PlaybackService extends MediaSessionService {
         }
         boolean playing = player.isPlaying(); long sequence = jamPlaybackSequence.incrementAndGet();
         long position = Math.max(0, player.getCurrentPosition()), duration = player.getDuration();
+        long positionSampledAt = android.os.SystemClock.elapsedRealtime();
         lastJamPositionPublish = android.os.SystemClock.elapsedRealtime();
         String trackId = currentItem == null ? "" : Track.originalId(currentItem.mediaId);
         boolean speakerRequested = jamSpeakerRequested;
@@ -498,7 +499,9 @@ public final class PlaybackService extends MediaSessionService {
                              host.equals("sndcdn.com") || host.endsWith(".sndcdn.com"))) audioUrl = resolved;
                     else audioUrl = new OnlineCatalogSource().resolve(new Track(trackId, Uri.EMPTY, title, artist, "", current.artworkUri)).playbackUri.toString();
                 }
-                new JamClient().publishPlayback(room, title, artist, artwork, playing, queue, currentIndex, sequence, position, duration > 0 && duration != C.TIME_UNSET ? duration : 0, queueOffset, trackId, audioUrl);
+                long freshPosition = playing ? position + Math.max(0, android.os.SystemClock.elapsedRealtime() - positionSampledAt) : position;
+                if (duration > 0 && duration != C.TIME_UNSET) freshPosition = Math.min(freshPosition, duration);
+                new JamClient().publishPlayback(room, title, artist, artwork, playing, queue, currentIndex, sequence, freshPosition, duration > 0 && duration != C.TIME_UNSET ? duration : 0, queueOffset, trackId, audioUrl);
             } catch (Exception ignored) { }
             finally { stateHandler.post(() -> { jamPublishRunning.set(false); if (jamPublishPending && jamRoom != null && !destroyed) { jamPublishPending = false; publishJamPlayback(); } }); }
         });

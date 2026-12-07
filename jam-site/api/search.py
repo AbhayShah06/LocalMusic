@@ -120,7 +120,7 @@ class handler(BaseHTTPRequestHandler):
         payload = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", mimetypes.guess_type(name)[0] or "application/octet-stream")
-        fresh_code = name in ("index.html", "app.js", "speaker.js", "speaker-sync.js", "speaker-test.js", "speaker-test.html")
+        fresh_code = name in ("index.html", "styles.css", "queue.css", "app.js", "speaker.js", "speaker-sync.js", "speaker-test.js", "speaker-test.html")
         self.send_header("Cache-Control", "no-cache, must-revalidate" if fresh_code else "public, max-age=3600")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()

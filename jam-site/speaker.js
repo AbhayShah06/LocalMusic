@@ -3,22 +3,11 @@
   const button = document.getElementById("speakerButton");
   const status = document.getElementById("speakerStatus");
   const wakeStatus = document.getElementById("speakerWakeStatus");
-  const delayInput = document.getElementById("speakerDelay");
-  const delayValue = document.getElementById("speakerDelayValue");
   const audio = document.getElementById("speakerAudio");
   const API = String(window.LOCALMUSIC_JAM_API || "").replace(/\/$/, "");
   const sync = window.LocalMusicSpeakerSync;
   const clientId = crypto.randomUUID ? crypto.randomUUID() : "00000000-0000-4000-8000-" + Math.random().toString(16).slice(2).padEnd(12, "0").slice(0, 12);
   let room = "", snapshot = null, enabled = false, needsGesture = false, offset = 0, activeUrl = "", failedUrl = "", heartbeat = null, heartbeatTicks = 0, initialSeek = false, lastSeek = 0, playPending = false, wakeLock = null;
-  let delayMs = Math.max(-400, Math.min(400, Number(localStorage.getItem("jamSpeakerDelayMs")) || 0));
-  delayInput.value = String(delayMs);
-  delayValue.textContent = `${delayMs > 0 ? "+" : ""}${delayMs} ms`;
-  delayInput.addEventListener("input", () => {
-    delayMs = Number(delayInput.value);
-    delayValue.textContent = `${delayMs > 0 ? "+" : ""}${delayMs} ms`;
-    localStorage.setItem("jamSpeakerDelayMs", String(delayMs));
-    follow();
-  });
   audio.volume = .25;
 
   async function keepScreenAwake() {
@@ -60,7 +49,7 @@
   }
   function expected(playback) {
     const elapsed = playback.playing ? Math.max(0, Date.now() + offset - Number(playback.positionUpdatedAt || Date.now())) : 0;
-    return Math.max(0, (Number(playback.positionMs || 0) + elapsed - delayMs) / 1000);
+    return Math.max(0, (Number(playback.positionMs || 0) + elapsed) / 1000);
   }
   function targetInBuffer(target) {
     try {
@@ -95,7 +84,7 @@
       if (initialSeek) {
         audio.currentTime = bounded;
         initialSeek = false;
-        lastSeek = Date.now();
+        lastSeek = 0;
       } else {
         const plan = sync.correction(audio.currentTime, bounded, audio.readyState, audio.seeking, Date.now(), lastSeek, targetInBuffer(bounded));
         if (plan.seek) { audio.currentTime = bounded; lastSeek = Date.now(); }
@@ -144,7 +133,8 @@
   });
   audio.addEventListener("error", () => { if (enabled) { failedUrl = activeUrl; status.textContent = "This stream could not play on this phone. Try the next song."; } });
   audio.addEventListener("waiting", () => { if (enabled) status.textContent = "Buffering…"; });
-  audio.addEventListener("playing", () => { if (enabled) status.textContent = "Playing with the Jam"; });
+  audio.addEventListener("playing", () => { if (enabled) { status.textContent = "Playing with the Jam"; follow(); } });
+  audio.addEventListener("canplay", follow);
   audio.addEventListener("loadedmetadata", follow);
   window.addEventListener("jam-state", event => { room = event.detail.room; snapshot = event.detail.data; follow(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && enabled) { keepScreenAwake(); tellServer(true).catch(() => {}); readClock().then(follow); } });
