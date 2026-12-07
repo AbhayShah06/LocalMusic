@@ -30,3 +30,7 @@ I used these as design and writing checks; links point to the source rather than
 10. [Nielsen Norman Group on minimalism](https://www.nngroup.com/articles/characteristics-minimalism/): remove visual noise that does not help a task.
 
 These are principles, not a claim that a particular app's visual style can be copied. Album covers are fetched as the music's existing metadata provides them; no stock photography was added to pretend it was part of a listener's history.
+
+## Jam website follow-up
+
+- Laptop view: text scales strangely. Reproduce at different window widths, browser zoom levels, and display scaling settings before changing typography. Reported by the user; intentionally left unfixed for now.
