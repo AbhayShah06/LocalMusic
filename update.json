@@ -1,7 +1,7 @@
 {
-  "versionCode": 48,
-  "versionName": "0.12.31",
-  "notes": "Jam speaker playback now corrects song changes promptly and accounts for stream-resolution time. The manual sync slider is gone, and the Jam website has more balanced desktop text sizing.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.31/LocalMusic-0.12.31.apk",
-  "sha256": "E76637D85E988174003335D702D453E730405868416D931298EA539FA6E47A9E"
+  "versionCode": 49,
+  "versionName": "0.12.32",
+  "notes": "Artist releases and album tracks, Now Playing shuffle, and lyrics that follow until you scroll.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.32/LocalMusic-0.12.32.apk",
+  "sha256": "E07CB76B18FEE2B20CF6CC605ECC9EE6EA3EDFE556DBF615358434EEF7302CD8"
 }
