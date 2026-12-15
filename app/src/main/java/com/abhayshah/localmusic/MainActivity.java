@@ -405,7 +405,12 @@ public final class MainActivity extends Activity {
     }
 
     private void showGroups(boolean artists) {
-        if (remoteMode) { Toast.makeText(this, "Use search to find remote albums and artists for now.", Toast.LENGTH_SHORT).show(); return; }
+        if (remoteMode) {
+            String term=search.getText().toString().trim();
+            if(!term.isEmpty()){showArtistPage(term);return;}
+            EditText artistInput=new EditText(this);artistInput.setSingleLine(true);artistInput.setHint("Artist name");artistInput.setPadding(queueDp(22),queueDp(8),queueDp(22),queueDp(8));
+            new AppDialogBuilder(this).setTitle(artists?"Find an artist":"Browse albums by artist").setView(artistInput).setPositiveButton("Browse",(d,w)->{String name=artistInput.getText().toString().trim();if(name.length()>1)showArtistPage(name);}).setNegativeButton("Cancel",null).show();return;
+        }
         libraryGeneration++;libraryPaged=false;loading=false;searchHandler.removeCallbacksAndMessages(null);int generation=libraryGeneration;
         group = artists ? "artist" : "album"; tracks.clear(); adapter.clear();
         streamIo.execute(() -> {
@@ -505,6 +510,9 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 31) backgroundArtwork.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(44f, 44f, android.graphics.Shader.TileMode.CLAMP));
         Runnable refresh = () -> {
             if (controller == null) return;
+            String shuffleLabel=controller.getShuffleModeEnabled()?"Shuffle on":"Shuffle off";
+            ((TextView)dialog.findViewById(R.id.fullShuffleLabel)).setText("Shuffle");dialog.findViewById(R.id.fullShuffle).setContentDescription(shuffleLabel);
+            ((android.widget.ImageView)dialog.findViewById(R.id.fullShuffleIcon)).setImageTintList(android.content.res.ColorStateList.valueOf(controller.getShuffleModeEnabled()?0xffff805f:0xffb8b3ab));
             String repeatLabel=controller.getRepeatMode()==Player.REPEAT_MODE_ONE?"Repeat one":controller.getRepeatMode()==Player.REPEAT_MODE_ALL?"Repeat all":"Repeat off";
             ((TextView)dialog.findViewById(R.id.fullRepeatLabel)).setText(repeatLabel);dialog.findViewById(R.id.fullRepeat).setContentDescription(repeatLabel);
             ((android.widget.ImageView)dialog.findViewById(R.id.fullRepeatIcon)).setImageTintList(android.content.res.ColorStateList.valueOf(controller.getRepeatMode()==Player.REPEAT_MODE_OFF?0xffb8b3ab:0xffff805f));
@@ -532,6 +540,7 @@ public final class MainActivity extends Activity {
         dialog.findViewById(R.id.fullPrevious).setOnClickListener(v -> { if(controller!=null)controller.seekToPreviousMediaItem(); });
         dialog.findViewById(R.id.fullNext).setOnClickListener(v -> { if(controller!=null)controller.seekToNextMediaItem(); });
         dialog.findViewById(R.id.fullQueue).setOnClickListener(v -> showQueue());
+        dialog.findViewById(R.id.fullShuffle).setOnClickListener(v -> {if(controller!=null){controller.setShuffleModeEnabled(!controller.getShuffleModeEnabled());refresh.run();}});
         dialog.findViewById(R.id.fullMore).setOnClickListener(v -> showCurrentSongActions());
         dialog.findViewById(R.id.fullRepeat).setOnClickListener(v -> {toggleRepeat();refresh.run();});
         dialog.findViewById(R.id.fullLyrics).setOnClickListener(v -> { Track current = currentTrack(); if (current != null) showLyrics(current); });
@@ -587,21 +596,44 @@ public final class MainActivity extends Activity {
     }
     private void showArtistPage(String rawArtist) {
         if(panelShowing("artist"))return;
-        String artistName = rawArtist.replaceAll("(?i)\\s*-\\s*topic$", "").trim();
+        String artistName = rawArtist.replaceAll("(?i)\\s*-\\s*topic$", "").split("(?i),|\\s+feat\\.?\\s+|\\s+ft\\.?\\s+")[0].trim();
         android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar);
         android.widget.LinearLayout root = new android.widget.LinearLayout(this); root.setOrientation(android.widget.LinearLayout.VERTICAL); root.setPadding(20, 26, 20, 20); root.setBackgroundColor(android.graphics.Color.rgb(11, 11, 12));
         TextView close = new TextView(this); close.setText("‹  Back"); close.setTextColor(android.graphics.Color.rgb(255, 128, 95)); close.setTextSize(17); close.setGravity(android.view.Gravity.CENTER_VERTICAL); close.setPadding(12, 8, 12, 8); root.addView(close, new android.widget.LinearLayout.LayoutParams(-1, 56));
         TextView heading = new TextView(this); heading.setText(artistName); heading.setTextColor(android.graphics.Color.rgb(246, 241, 232)); heading.setTextSize(32); heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); heading.setPadding(14, 22, 14, 10); root.addView(heading);
-        TextView artistStatus = new TextView(this); artistStatus.setText("Loading top songs…"); artistStatus.setTextColor(android.graphics.Color.rgb(143, 138, 131)); artistStatus.setPadding(14, 8, 14, 14); root.addView(artistStatus);
+        TextView artistStatus = new TextView(this); artistStatus.setText("Loading artist…"); artistStatus.setTextColor(android.graphics.Color.rgb(143, 138, 131)); artistStatus.setPadding(14, 8, 14, 14); root.addView(artistStatus);
+        android.widget.HorizontalScrollView albumScroll=new android.widget.HorizontalScrollView(this);albumScroll.setHorizontalScrollBarEnabled(false);albumScroll.setVisibility(View.GONE);android.widget.LinearLayout albumRow=new android.widget.LinearLayout(this);albumRow.setPadding(queueDp(8),queueDp(8),queueDp(8),queueDp(18));albumScroll.addView(albumRow);root.addView(albumScroll);
         ListView list = new ListView(this); list.setDividerHeight(4); list.setDivider(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)); root.addView(list, new android.widget.LinearLayout.LayoutParams(-1, 0, 1));
         dialog.setContentView(root); close.setOnClickListener(v -> dialog.dismiss()); installSwipeBack(root, dialog::dismiss);rememberPanel("artist",dialog); dialog.show(); if (dialog.getWindow() != null) dialog.getWindow().setLayout(-1, -1);
         List<Track> artistTracks = new ArrayList<>(); LibraryAdapter artistAdapter = new LibraryAdapter(this, artistTracks, position -> { dialog.dismiss(); resolveAndPlayOnline(artistTracks, position); }, position -> addTrackToPlaylist(artistTracks.get(position))); list.setAdapter(artistAdapter);
         list.setOnItemClickListener((parent, view, position, id) -> { dialog.dismiss(); resolveAndPlayOnline(artistTracks, position); });
         searchIo.execute(() -> {
-            try{List<Track> found = onlineSource().page(artistName, 0, 50);
-            main.post(() -> {if(isDestroyed()||!dialog.isShowing())return; artistTracks.addAll(found); for (Track track : found) artistAdapter.add(track.title + "\n" + track.artist + " · " + track.album); artistStatus.setText(found.size() + " top songs"); });
+            try{OnlineCatalogSource.ArtistCatalog catalog=onlineSource().artistCatalog(artistName);
+            main.post(() -> {if(isDestroyed()||!dialog.isShowing())return;
+                heading.setText(catalog.name);artistTracks.addAll(catalog.songs);artistAdapter.replaceTracks(artistTracks);
+                artistStatus.setText(catalog.albums.size()+" releases  ·  "+catalog.songs.size()+" top songs");albumScroll.setVisibility(catalog.albums.isEmpty()?View.GONE:View.VISIBLE);
+                for(OnlineCatalogSource.Album album:catalog.albums){
+                    android.widget.FrameLayout tile=new android.widget.FrameLayout(this);tile.setBackgroundResource(R.drawable.bg_track_row);
+                    android.widget.ImageView cover=new android.widget.ImageView(this);cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);tile.addView(cover,new android.widget.FrameLayout.LayoutParams(-1,-1));ArtworkLoader.into(cover,album.artwork,android.R.drawable.ic_media_play);
+                    TextView label=new TextView(this);label.setText(album.title+(album.year.isEmpty()?"":"\n"+album.year));label.setTextColor(0xfff6f1e8);label.setTextSize(14);label.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);label.setGravity(android.view.Gravity.BOTTOM);label.setPadding(queueDp(12),queueDp(24),queueDp(12),queueDp(10));label.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00000000,0xe9000000}));label.setMaxLines(3);label.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(label,new android.widget.FrameLayout.LayoutParams(-1,-1));
+                    android.widget.LinearLayout.LayoutParams tileParams=new android.widget.LinearLayout.LayoutParams(queueDp(142),queueDp(142));tileParams.setMargins(0,0,queueDp(10),0);albumRow.addView(tile,tileParams);tile.setContentDescription(album.title+" album");tile.setOnClickListener(v->showAlbumPage(album));
+                }
+                if(catalog.songs.isEmpty()&&catalog.albums.isEmpty())artistStatus.setText("No releases found. Try the artist's exact name.");
+            });
             }catch(RuntimeException unavailable){main.post(()->{if(!isDestroyed()&&dialog.isShowing())artistStatus.setText("Couldn't load songs. Go back and try again.");});}
         });
+    }
+
+    private void showAlbumPage(OnlineCatalogSource.Album album){
+        android.app.Dialog dialog=new android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        android.widget.LinearLayout root=new android.widget.LinearLayout(this);root.setOrientation(android.widget.LinearLayout.VERTICAL);root.setPadding(queueDp(20),queueDp(26),queueDp(20),queueDp(20));root.setBackgroundColor(0xff0b0b0c);
+        TextView close=new TextView(this);close.setText("‹  Back");close.setTextColor(0xffff805f);close.setTextSize(17);close.setGravity(android.view.Gravity.CENTER_VERTICAL);close.setOnClickListener(v->dialog.dismiss());root.addView(close,new android.widget.LinearLayout.LayoutParams(-1,queueDp(56)));
+        TextView title=new TextView(this);title.setText(album.title);title.setTextColor(0xfff6f1e8);title.setTextSize(30);title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);root.addView(title);
+        TextView status=new TextView(this);status.setText(album.year.isEmpty()?"Loading songs…":album.year+"  ·  Loading songs…");status.setTextColor(0xff8f8a83);status.setPadding(0,queueDp(8),0,queueDp(16));root.addView(status);
+        ListView list=new ListView(this);list.setDividerHeight(0);root.addView(list,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+        List<Track> songs=new ArrayList<>();LibraryAdapter adapter=new LibraryAdapter(this,songs,position->{dialog.dismiss();resolveAndPlayOnline(songs,position);},position->addTrackToPlaylist(songs.get(position)));list.setAdapter(adapter);
+        dialog.setContentView(root);installSwipeBack(root,dialog::dismiss);dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);
+        searchIo.execute(()->{List<Track> found=onlineSource().albumTracks(album.id);main.post(()->{if(isDestroyed()||!dialog.isShowing())return;songs.addAll(found);adapter.replaceTracks(songs);status.setText(found.isEmpty()?"Couldn't load this album":found.size()+" songs");});});
     }
 
     private void showFeedback() {

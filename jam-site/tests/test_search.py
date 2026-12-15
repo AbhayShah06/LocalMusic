@@ -3,6 +3,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.modules.setdefault("ytmusicapi", types.SimpleNamespace(YTMusic=object))
 spec = importlib.util.spec_from_file_location("localmusic_search", Path(__file__).parents[1] / "api" / "search.py")
@@ -31,6 +32,33 @@ class SearchRankingTest(unittest.TestCase):
                     {"name": "Meek Mill"}], "videoType": "MUSIC_VIDEO_TYPE_OMV",
                     "views": "43M"}
         self.assertIs(search.best_anchor("Shaq and Kobe", [obscure, official]), official)
+
+    def test_artist_and_album_catalog_use_release_ids(self):
+        class FakeMusic:
+            def search(self, query, filter, limit):
+                return [{"artist": "C Duncan", "browseId": "UCartist123"}]
+            def get_artist(self, browse_id):
+                self_test.assertEqual(browse_id, "UCartist123")
+                return {"name": "C Duncan", "songs": {"results": [{"videoId": "abcdefghijk", "title": "Song", "artist": "C Duncan"}]},
+                        "albums": {"browseId": "UCalbums123", "params": "params", "results": []}}
+            def get_artist_albums(self, browse_id, params, limit):
+                return [{"browseId": "MPREalbum123", "title": "Album", "year": "2020", "thumbnails": [{"url": "https://example.com/cover.jpg"}]}]
+            def get_album(self, browse_id):
+                self_test.assertEqual(browse_id, "MPREalbum123")
+                return {"title": "Album", "tracks": [{"videoId": "abcdefghijk", "title": "Song", "artists": [{"name": "C Duncan"}]}]}
+        self_test = self
+        with patch.object(search, "YTMusic", FakeMusic):
+            endpoint = search.handler.__new__(search.handler)
+            replies = []
+            endpoint.reply = lambda status, body: replies.append((status, body))
+            endpoint.path = "/api/search?mode=artist&q=C%20Duncan"
+            endpoint.do_GET()
+            self.assertEqual(replies[-1][0], 200)
+            self.assertEqual(replies[-1][1]["albums"][0]["id"], "MPREalbum123")
+            self.assertEqual(replies[-1][1]["tracks"][0]["artist"], "C Duncan")
+            endpoint.path = "/api/search?mode=album&id=MPREalbum123"
+            endpoint.do_GET()
+            self.assertEqual(replies[-1][1]["tracks"][0]["album"], "Album")
 
 
 if __name__ == "__main__":

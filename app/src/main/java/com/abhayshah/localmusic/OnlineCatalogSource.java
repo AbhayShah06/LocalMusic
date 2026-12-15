@@ -29,6 +29,7 @@ import org.json.JSONObject;
 /** Searches public streaming catalogues and resolves playback entirely on the phone. */
 final class OnlineCatalogSource implements CatalogSource {
     private static final String CLOUD_SEARCH = "https://localmusic-jam.vercel.app/api/search?q=";
+    private static final String CLOUD_CATALOG = "https://localmusic-jam.vercel.app/api/search?mode=";
     private static final String CLOUD_MIX = "https://localmusic-jam.vercel.app/api/mix?v=";
     private static volatile long mixUnavailableUntil;
     private static final long RESOLUTION_TTL_MS = 8 * 60_000L;
@@ -42,6 +43,49 @@ final class OnlineCatalogSource implements CatalogSource {
     static final class Resolution {
         final Track playable; final List<Track> radio;
         Resolution(Track playable, List<Track> radio) { this.playable = playable; this.radio = radio; }
+    }
+    static final class Album {
+        final String id, title, year; final Uri artwork;
+        Album(String id, String title, String year, Uri artwork) { this.id=id; this.title=title; this.year=year; this.artwork=artwork; }
+    }
+    static final class ArtistCatalog {
+        final String name; final List<Track> songs; final List<Album> albums;
+        ArtistCatalog(String name, List<Track> songs, List<Album> albums) { this.name=name; this.songs=songs; this.albums=albums; }
+    }
+
+    ArtistCatalog artistCatalog(String name) {
+        try {
+            JSONObject data = catalogJson(CLOUD_CATALOG + "artist&q=" + java.net.URLEncoder.encode(name, "UTF-8"));
+            List<Album> albums = new ArrayList<>(); JSONArray values=data.optJSONArray("albums");
+            if(values!=null)for(int i=0;i<values.length();i++){JSONObject item=values.optJSONObject(i);if(item!=null){String artwork=item.optString("artwork");albums.add(new Album(item.optString("id"),item.optString("title"),item.optString("year"),artwork.startsWith("https://")?Uri.parse(artwork):null));}}
+            return new ArtistCatalog(data.optString("name",name), catalogTracks(data), albums);
+        } catch(Exception unavailable) { return new ArtistCatalog(name, Collections.emptyList(), Collections.emptyList()); }
+    }
+
+    List<Track> albumTracks(String id) {
+        try { return catalogTracks(catalogJson(CLOUD_CATALOG + "album&id=" + java.net.URLEncoder.encode(id,"UTF-8"))); }
+        catch(Exception unavailable) { return Collections.emptyList(); }
+    }
+
+    private static JSONObject catalogJson(String address) throws Exception {
+        HttpURLConnection connection=(HttpURLConnection)new URL(address).openConnection();
+        try {
+            connection.setConnectTimeout(5_000);connection.setReadTimeout(12_000);connection.setRequestProperty("User-Agent","LocalMusic/0.12");
+            if(connection.getResponseCode()!=200)throw new java.io.IOException("Catalog unavailable");
+            try(InputStream input=connection.getInputStream();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[8192];for(int read;(read=input.read(buffer))>=0;){if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException();if(bytes.size()+read>1024*1024)throw new java.io.IOException("Catalog response too large");bytes.write(buffer,0,read);}
+                return new JSONObject(bytes.toString("UTF-8"));
+            }
+        } finally {connection.disconnect();}
+    }
+
+    private static List<Track> catalogTracks(JSONObject data) {
+        List<Track> tracks=new ArrayList<>();JSONArray values=data.optJSONArray("tracks");if(values==null)return tracks;
+        for(int i=0;i<values.length();i++){JSONObject item=values.optJSONObject(i);if(item==null)continue;
+            String id=bounded(item.optString("id"),700), title=bounded(item.optString("title"),160), artist=bounded(item.optString("artist"),160), album=bounded(item.optString("album"),160), artwork=bounded(item.optString("artwork"),900);
+            if(id.startsWith("online:"))tracks.add(new Track(id,Uri.EMPTY,title,artist,album,artwork.startsWith("https://")?Uri.parse(artwork):null));
+        }
+        return tracks;
     }
     private static boolean initialized;
     private final boolean avoidCleanVersions;

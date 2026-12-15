@@ -10,6 +10,22 @@ from urllib.parse import parse_qs, urlparse
 from ytmusicapi import YTMusic
 
 
+def track_payload(item, default_album="YouTube Music"):
+    video_id = item["videoId"]
+    url = f"https://www.youtube.com/watch?v={video_id}"
+    encoded = base64.urlsafe_b64encode(url.encode()).decode().rstrip("=")
+    names = item.get("artists") or []
+    artists = ", ".join(a.get("name", "") for a in names if a.get("name")) if isinstance(names, list) else ""
+    artist = artists or item.get("artist") or "Unknown artist"
+    album = item.get("album") or default_album
+    if isinstance(album, dict):
+        album = album.get("name") or default_album
+    thumbnails = item.get("thumbnails") or []
+    artwork = thumbnails[-1].get("url", "") if thumbnails else ""
+    return {"id": f"online:0:{encoded}", "title": item.get("title") or "Unknown title",
+            "artist": artist, "album": album, "artwork": artwork}
+
+
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -17,9 +33,50 @@ class handler(BaseHTTPRequestHandler):
             return self.serve_mix(parsed)
         if parsed.path != "/api/search":
             return self.serve_static(parsed.path)
-        query = parse_qs(parsed.query).get("q", [""])[0].strip()[:120]
+        args = parse_qs(parsed.query)
+        mode = args.get("mode", [""])[0]
+        if mode == "album":
+            browse_id = args.get("id", [""])[0]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{8,100}", browse_id):
+                return self.reply(400, {"error": "Invalid album ID"})
+            try:
+                album = YTMusic().get_album(browse_id)
+                return self.reply(200, {"name": album.get("title") or "Album",
+                                        "tracks": [track_payload(item, album.get("title") or "Album") for item in album.get("tracks") or [] if item.get("videoId")][:100]})
+            except Exception:
+                return self.reply(502, {"error": "Album is temporarily unavailable"})
+        query = args.get("q", [""])[0].strip()[:120]
         if len(query) < 2:
             return self.reply(400, {"error": "Search is too short"})
+        if mode == "artist":
+            try:
+                client = YTMusic()
+                candidates = client.search(query, filter="artists", limit=8)
+                candidate = next((item for item in candidates if normalized(item.get("artist") or item.get("title")) == normalized(query) and item.get("browseId")), None)
+                if candidate is None:
+                    candidate = next((item for item in candidates if item.get("browseId")), None)
+                if candidate is None:
+                    return self.reply(200, {"name": query, "tracks": [], "albums": []})
+                artist = client.get_artist(candidate["browseId"])
+                albums = []
+                for kind in ("albums", "singles"):
+                    section = artist.get(kind) or {}
+                    releases = section.get("results") or []
+                    if section.get("browseId") and section.get("params"):
+                        try:
+                            releases = client.get_artist_albums(section["browseId"], section["params"], limit=40)
+                        except Exception:
+                            pass
+                    for item in releases:
+                        if item.get("browseId"):
+                            thumbnails = item.get("thumbnails") or []
+                            albums.append({"id": item["browseId"], "title": item.get("title") or "Untitled", "year": str(item.get("year") or ""),
+                                           "artwork": thumbnails[-1].get("url", "") if thumbnails else ""})
+                unique = {item["id"]: item for item in albums}
+                songs = [track_payload(item, artist.get("name") or query) for item in (artist.get("songs") or {}).get("results") or [] if item.get("videoId")]
+                return self.reply(200, {"name": artist.get("name") or query, "tracks": songs[:25], "albums": list(unique.values())[:80]})
+            except Exception:
+                return self.reply(502, {"error": "Artist is temporarily unavailable"})
         try:
             client = YTMusic()
             # Songs-only search sometimes returns obscure exact-title matches while
@@ -54,13 +111,7 @@ class handler(BaseHTTPRequestHandler):
                 video_id = item.get("videoId")
                 if not video_id:
                     continue
-                url = f"https://www.youtube.com/watch?v={video_id}"
-                encoded = base64.urlsafe_b64encode(url.encode()).decode().rstrip("=")
-                artists = ", ".join(x.get("name", "") for x in item.get("artists", []) if x.get("name"))
-                album = (item.get("album") or {}).get("name", "YouTube Music")
-                thumbnails = item.get("thumbnails") or []
-                artwork = thumbnails[-1].get("url", "") if thumbnails else ""
-                tracks.append({"id": f"online:0:{encoded}", "title": item.get("title") or "Unknown title", "artist": artists or "Unknown artist", "album": album, "artwork": artwork})
+                tracks.append(track_payload(item))
             self.reply(200, {"tracks": tracks})
         except Exception:
             self.reply(502, {"error": "Catalogue search is temporarily unavailable"})
