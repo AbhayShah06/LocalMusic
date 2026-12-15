@@ -141,7 +141,7 @@ public final class MainActivity extends Activity {
         findViewById(R.id.playPause).setOnClickListener(v -> togglePlayback());
         findViewById(R.id.previous).setOnClickListener(v -> { if (controller != null) controller.seekToPreviousMediaItem(); });
         findViewById(R.id.next).setOnClickListener(v -> { if (controller != null) controller.seekToNextMediaItem(); });
-        findViewById(R.id.playlists).setOnClickListener(v -> showPlaylists());
+        findViewById(R.id.playlists).setOnClickListener(v -> {currentPlaylistFolder="";showPlaylists();});
         findViewById(R.id.more).setOnClickListener(v -> showMoreMenu());
         findViewById(R.id.shuffleDownloadsButton).setOnClickListener(v -> shuffleDownloads());
         findViewById(R.id.favoriteDownloadsButton).setOnClickListener(v -> favoriteAllDownloads());
@@ -155,16 +155,16 @@ public final class MainActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) { }
         });
-        findViewById(R.id.songs).setOnClickListener(v -> { selectTab(R.id.songs); setGroup(""); });
+        findViewById(R.id.songs).setOnClickListener(v -> { selectTab(R.id.songs);group="";resetAndLoad(); });
         findViewById(R.id.forYou).setOnClickListener(v -> showForYou());
         findViewById(R.id.albums).setOnClickListener(v -> { selectTab(R.id.albums); showGroups(false); });
         findViewById(R.id.artists).setOnClickListener(v -> { selectTab(R.id.artists); showGroups(true); });
-        findViewById(R.id.playlists).setOnClickListener(v -> { selectTab(R.id.playlists); showPlaylists(); });
+        findViewById(R.id.playlists).setOnClickListener(v -> { currentPlaylistFolder="";selectTab(R.id.playlists); showPlaylists(); });
         selectTab(R.id.songs);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                query = s.toString(); if(!query.trim().isEmpty()&&(showingForYou||playlistContent!=null||!group.isEmpty())){group="";selectTab(R.id.songs);} searchHandler.removeCallbacksAndMessages(null);
+                query = s.toString(); if(!query.trim().isEmpty()&&(showingForYou||playlistContent!=null||(!group.isEmpty()&&!group.startsWith("remote-")&&!group.equals("artist")&&!group.equals("album")))){group="";selectTab(R.id.songs);} searchHandler.removeCallbacksAndMessages(null);
                 renderSearchHistory();
                 searchHandler.postDelayed(MainActivity.this::resetAndLoad, onlineMode ? 350 : 120);
             }
@@ -288,10 +288,19 @@ public final class MainActivity extends Activity {
         }
         int[] ids = {R.id.forYou, R.id.songs, R.id.albums, R.id.artists, R.id.playlists};
         for (int id : ids) findViewById(id).setSelected(id == selectedId);
+        if(search!=null)search.setHint(selectedId==R.id.albums?"Search albums":selectedId==R.id.artists?"Search artists":"Search music");
     }
 
     private void onLibraryRow(int position){if(librarySelection.active())toggleLibrarySelection(position);else playFrom(position);}
-    private void onLibraryMenu(int position){if(librarySelection.active())toggleLibrarySelection(position);else showTrackActions(position);}
+    private void onLibraryMenu(int position){
+        if(librarySelection.active()){toggleLibrarySelection(position);return;}
+        if(group.equals("remote-album")&&position>=0&&position<remoteAlbums.size()){
+            OnlineCatalogSource.Album album=remoteAlbums.get(position);Toast.makeText(this,"Loading album…",Toast.LENGTH_SHORT).show();
+            searchIo.execute(()->{List<Track> songs=onlineSource().albumTracks(album.id);main.post(()->{if(!isDestroyed())showAlbumActions(album,songs,null);});});return;
+        }
+        if(group.equals("remote-artist")&&position>=0&&position<remoteArtists.size()){showArtistPage(remoteArtists.get(position).name);return;}
+        showTrackActions(position);
+    }
     private void toggleLibrarySelection(int position){
         if(position<0||position>=tracks.size()||showingForYou)return;
         librarySelection.toggle(position,tracks.get(position).stableId);updateLibrarySelection();adapter.notifyDataSetChanged();
@@ -367,13 +376,35 @@ public final class MainActivity extends Activity {
 
     private boolean libraryPaged = true;
     private int libraryGeneration;
+    private final List<OnlineCatalogSource.Album> remoteAlbums=new ArrayList<>();
+    private final List<OnlineCatalogSource.ArtistHit> remoteArtists=new ArrayList<>();
     private void resetAndLoad() {
         clearLibrarySelection();
         if(pageSearch!=null)pageSearch.cancel(true);searchIo.purge();
         libraryGeneration++; libraryPaged=true;
         offset = 0; exhausted = false; loading = false; tracks.clear(); adapter.clear();
+        if(remoteMode&&group.startsWith("remote-")){libraryPaged=false;loadRemoteBrowse();return;}
+        if(!remoteMode&&(group.equals("artist")||group.equals("album"))){libraryPaged=false;showGroups(group.equals("artist"));return;}
         if(onlineMode&&!query.trim().isEmpty())status.setText("Searching Stream…");
         loadNextPage();
+    }
+
+    private void loadRemoteBrowse(){
+        int generation=libraryGeneration;String term=query.trim();boolean artists=group.equals("remote-artist");
+        remoteAlbums.clear();remoteArtists.clear();
+        if(term.length()<2){status.setText(artists?"Search artists":"Search albums");return;}
+        status.setText(artists?"Finding artists…":"Finding albums…");
+        pageSearch=searchIo.submit(()->{
+            List<OnlineCatalogSource.ArtistHit> foundArtists=artists?onlineSource().searchArtists(term):java.util.Collections.emptyList();
+            List<OnlineCatalogSource.Album> foundAlbums=artists?java.util.Collections.emptyList():onlineSource().searchAlbums(term);
+            main.post(()->{if(isDestroyed()||generation!=libraryGeneration||!term.equals(query.trim()))return;
+                remoteArtists.addAll(foundArtists);remoteAlbums.addAll(foundAlbums);
+                List<String> labels=new ArrayList<>();List<Uri> art=new ArrayList<>();
+                if(artists)for(OnlineCatalogSource.ArtistHit hit:foundArtists){labels.add(hit.name+"\nArtist");art.add(hit.artwork);}
+                else for(OnlineCatalogSource.Album album:foundAlbums){labels.add(album.title+"\n"+album.artist+(album.year.isEmpty()?"":" · "+album.year));art.add(album.artwork);}
+                adapter.replaceLabels(labels,art);status.setText(labels.isEmpty()?"No matches. Try another name.":labels.size()+(artists?" artists":" albums"));
+            });
+        });
     }
 
     private void loadNextPage() {
@@ -406,10 +437,7 @@ public final class MainActivity extends Activity {
 
     private void showGroups(boolean artists) {
         if (remoteMode) {
-            String term=search.getText().toString().trim();
-            if(!term.isEmpty()){showArtistPage(term);return;}
-            EditText artistInput=new EditText(this);artistInput.setSingleLine(true);artistInput.setHint("Artist name");artistInput.setPadding(queueDp(22),queueDp(8),queueDp(22),queueDp(8));
-            new AppDialogBuilder(this).setTitle(artists?"Find an artist":"Browse albums by artist").setView(artistInput).setPositiveButton("Browse",(d,w)->{String name=artistInput.getText().toString().trim();if(name.length()>1)showArtistPage(name);}).setNegativeButton("Cancel",null).show();return;
+            group=artists?"remote-artist":"remote-album";resetAndLoad();return;
         }
         libraryGeneration++;libraryPaged=false;loading=false;searchHandler.removeCallbacksAndMessages(null);int generation=libraryGeneration;
         group = artists ? "artist" : "album"; tracks.clear(); adapter.clear();
@@ -424,11 +452,15 @@ public final class MainActivity extends Activity {
                     if (c != null) while (c.moveToNext() && labels.size() < 200) labels.add(artists ? Track.clean(c.getString(1), "Unknown artist") : Track.clean(c.getString(1), "Unknown album") + " · " + Track.clean(c.getString(2), "Unknown artist"));
                 }catch(SecurityException permissionChanged){}
             }
+            String needle=query.trim().toLowerCase(java.util.Locale.ROOT);
+            if(!needle.isEmpty())labels.removeIf(label->!label.toLowerCase(java.util.Locale.ROOT).contains(needle));
             main.post(() -> {if(generation!=libraryGeneration||isDestroyed())return;adapter.replaceLabels(new ArrayList<>(labels));status.setText(labels.size()+(artists?" artists":" albums"));});
         });
     }
 
     private void playFrom(int position) {
+        if(group.equals("remote-artist")){if(position>=0&&position<remoteArtists.size())showArtistPage(remoteArtists.get(position).name);return;}
+        if(group.equals("remote-album")){if(position>=0&&position<remoteAlbums.size())showAlbumPage(remoteAlbums.get(position));return;}
         if (group.isEmpty()) {
             if (controller == null || tracks.isEmpty()) return;
             if (remoteMode && tracks.get(position).stableId.startsWith("online:")) { resolveAndPlayOnline(new ArrayList<>(tracks), position); return; }
@@ -544,7 +576,6 @@ public final class MainActivity extends Activity {
         dialog.findViewById(R.id.fullMore).setOnClickListener(v -> showCurrentSongActions());
         dialog.findViewById(R.id.fullRepeat).setOnClickListener(v -> {toggleRepeat();refresh.run();});
         dialog.findViewById(R.id.fullLyrics).setOnClickListener(v -> { Track current = currentTrack(); if (current != null) showLyrics(current); });
-        dialog.findViewById(R.id.fullPlaylist).setOnClickListener(v -> { Track current = currentTrack(); if (current != null) addTrackToPlaylist(current); });
         artist.setOnClickListener(v -> showArtistPage(artist.getText().toString()));
         fullSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { if (fromUser && controller!=null && controller.getDuration() > 0) controller.seekTo(controller.getDuration() * progress / 1000); }
@@ -625,15 +656,37 @@ public final class MainActivity extends Activity {
     }
 
     private void showAlbumPage(OnlineCatalogSource.Album album){
-        android.app.Dialog dialog=new android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar);
-        android.widget.LinearLayout root=new android.widget.LinearLayout(this);root.setOrientation(android.widget.LinearLayout.VERTICAL);root.setPadding(queueDp(20),queueDp(26),queueDp(20),queueDp(20));root.setBackgroundColor(0xff0b0b0c);
-        TextView close=new TextView(this);close.setText("‹  Back");close.setTextColor(0xffff805f);close.setTextSize(17);close.setGravity(android.view.Gravity.CENTER_VERTICAL);close.setOnClickListener(v->dialog.dismiss());root.addView(close,new android.widget.LinearLayout.LayoutParams(-1,queueDp(56)));
-        TextView title=new TextView(this);title.setText(album.title);title.setTextColor(0xfff6f1e8);title.setTextSize(30);title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);root.addView(title);
-        TextView status=new TextView(this);status.setText(album.year.isEmpty()?"Loading songs…":album.year+"  ·  Loading songs…");status.setTextColor(0xff8f8a83);status.setPadding(0,queueDp(8),0,queueDp(16));root.addView(status);
+        android.app.Dialog dialog=new android.app.Dialog(this);
+        android.widget.LinearLayout root=new android.widget.LinearLayout(this);root.setOrientation(android.widget.LinearLayout.VERTICAL);root.setPadding(queueDp(20),queueDp(12),queueDp(20),queueDp(18));
+        android.graphics.drawable.GradientDrawable backdrop=new android.graphics.drawable.GradientDrawable();backdrop.setColor(0xff17191b);backdrop.setCornerRadii(new float[]{queueDp(24),queueDp(24),queueDp(24),queueDp(24),0,0,0,0});root.setBackground(backdrop);
+        View handle=new View(this);android.graphics.drawable.GradientDrawable handleBg=new android.graphics.drawable.GradientDrawable();handleBg.setColor(0xff636767);handleBg.setCornerRadius(queueDp(3));handle.setBackground(handleBg);android.widget.LinearLayout.LayoutParams handleParams=new android.widget.LinearLayout.LayoutParams(queueDp(34),queueDp(4));handleParams.gravity=android.view.Gravity.CENTER_HORIZONTAL;handleParams.bottomMargin=queueDp(18);root.addView(handle,handleParams);
+        android.widget.LinearLayout header=new android.widget.LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(header);
+        android.widget.ImageView cover=new android.widget.ImageView(this);cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);ArtworkLoader.into(cover,album.artwork,android.R.drawable.ic_media_play);header.addView(cover,new android.widget.LinearLayout.LayoutParams(queueDp(80),queueDp(80)));
+        android.widget.LinearLayout details=new android.widget.LinearLayout(this);details.setOrientation(android.widget.LinearLayout.VERTICAL);details.setPadding(queueDp(14),0,queueDp(4),0);header.addView(details,new android.widget.LinearLayout.LayoutParams(0,-2,1));
+        TextView title=new TextView(this);title.setText(album.title);title.setTextColor(0xfff6f1e8);title.setTextSize(21);title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);details.addView(title);
+        TextView status=new TextView(this);status.setText(album.artist+(album.year.isEmpty()?"":" · "+album.year));status.setTextColor(0xffa8aaa7);status.setTextSize(13);details.addView(status);
+        List<Track> songs=new ArrayList<>();
+        TextView more=new TextView(this);more.setText("⋮");more.setTextColor(0xfff6f1e8);more.setTextSize(26);more.setGravity(android.view.Gravity.CENTER);more.setContentDescription("Album options");more.setOnClickListener(v->showAlbumActions(album,songs,dialog));header.addView(more,new android.widget.LinearLayout.LayoutParams(queueDp(48),queueDp(48)));
+        android.widget.LinearLayout actions=new android.widget.LinearLayout(this);actions.setPadding(0,queueDp(18),0,queueDp(10));root.addView(actions);
+        TextView play=albumAction("Play album");TextView shuffle=albumAction("Shuffle album");actions.addView(play,new android.widget.LinearLayout.LayoutParams(0,queueDp(48),1));android.widget.LinearLayout.LayoutParams shuffleParams=new android.widget.LinearLayout.LayoutParams(0,queueDp(48),1);shuffleParams.leftMargin=queueDp(10);actions.addView(shuffle,shuffleParams);
+        play.setOnClickListener(v->{if(!songs.isEmpty()){dialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),0);}});
+        shuffle.setOnClickListener(v->{if(!songs.isEmpty()&&controller!=null){controller.setShuffleModeEnabled(true);dialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),0);}});
         ListView list=new ListView(this);list.setDividerHeight(0);root.addView(list,new android.widget.LinearLayout.LayoutParams(-1,0,1));
-        List<Track> songs=new ArrayList<>();LibraryAdapter adapter=new LibraryAdapter(this,songs,position->{dialog.dismiss();resolveAndPlayOnline(songs,position);},position->addTrackToPlaylist(songs.get(position)));list.setAdapter(adapter);
-        dialog.setContentView(root);installSwipeBack(root,dialog::dismiss);dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);
-        searchIo.execute(()->{List<Track> found=onlineSource().albumTracks(album.id);main.post(()->{if(isDestroyed()||!dialog.isShowing())return;songs.addAll(found);adapter.replaceTracks(songs);status.setText(found.isEmpty()?"Couldn't load this album":found.size()+" songs");});});
+        LibraryAdapter adapter=new LibraryAdapter(this,songs,position->{dialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),position);},position->showCollectionTrackActions(songs.get(position)));list.setAdapter(adapter);
+        dialog.setContentView(root);dialog.setCanceledOnTouchOutside(true);dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));dialog.getWindow().setGravity(android.view.Gravity.BOTTOM);dialog.getWindow().setLayout(-1,(int)(getResources().getDisplayMetrics().heightPixels*.84f));}
+        searchIo.execute(()->{List<Track> found=onlineSource().albumTracks(album.id);main.post(()->{if(isDestroyed()||!dialog.isShowing())return;songs.addAll(found);adapter.replaceTracks(songs);status.setText(found.isEmpty()?"Couldn't load this album":album.artist+" · "+found.size()+" songs");if(album.artwork==null&&!found.isEmpty())ArtworkLoader.into(cover,found.get(0).artworkUri,android.R.drawable.ic_media_play);});});
+    }
+
+    private TextView albumAction(String text){TextView button=new TextView(this);button.setText(text);button.setTextColor(0xfff6f1e8);button.setTextSize(14);button.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);button.setGravity(android.view.Gravity.CENTER);button.setBackgroundResource(R.drawable.bg_search);return button;}
+
+    private void showAlbumActions(OnlineCatalogSource.Album album,List<Track> songs,android.app.Dialog albumDialog){
+        if(songs.isEmpty()){Toast.makeText(this,"Album is still loading",Toast.LENGTH_SHORT).show();return;}
+        AlbumActionSheet.show(this,album,songs.size(),which->{
+            if(which==0){if(albumDialog!=null)albumDialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),0);}
+            else if(which==1&&controller!=null){controller.setShuffleModeEnabled(true);if(albumDialog!=null)albumDialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),0);}
+            else if(which==2)downloadCollection(songs);
+            else addTracksToPlaylist(songs);
+        });
     }
 
     private void showFeedback() {
@@ -670,7 +723,7 @@ public final class MainActivity extends Activity {
             else if (action.equals("Downloads")) loadDownloads();
             else if (action.equals("Start a Jam")) startJam();
             else if (action.equals("Favorites")) { selectTab(R.id.playlists); loadSavedTracks("favorites", "Favorites"); }
-            else if (action.equals("Playlists")) { selectTab(R.id.playlists); showPlaylists(); }
+            else if (action.equals("Playlists")) { currentPlaylistFolder="";selectTab(R.id.playlists); showPlaylists(); }
             else if (action.equals("Sleep timer")) chooseSleepTimer();
             else if (action.equals("Contact developer")) showFeedback();
             else showSettings();
@@ -1734,9 +1787,18 @@ public final class MainActivity extends Activity {
     }
     private static String playlistEntryId(String entry){try{return new org.json.JSONObject(entry).optString("id");}catch(Exception ignored){return entry;}}
 
+    private String currentPlaylistFolder="";
+    private static final String PLAYLIST_FOLDERS="playlist_folders";
+    private static String folderKey(String playlist){return "playlist_folder:"+playlist;}
+    private List<String> playlistFolders(android.content.SharedPreferences prefs){List<String> folders=new ArrayList<>(prefs.getStringSet(PLAYLIST_FOLDERS,java.util.Collections.emptySet()));folders.sort(String.CASE_INSENSITIVE_ORDER);return folders;}
+
     private void showPlaylists() {
         android.content.SharedPreferences prefs = getSharedPreferences("library", MODE_PRIVATE);
-        List<String> names = playlistNames(prefs);
+        List<String> folders=playlistFolders(prefs);
+        if(!currentPlaylistFolder.isEmpty()&&!folders.contains(currentPlaylistFolder))currentPlaylistFolder="";
+        String showingFolder=currentPlaylistFolder;
+        List<String> names=playlistNames(prefs);names.removeIf(name->!showingFolder.equals(prefs.getString(folderKey(name),"")));
+        if(prefs.getString("playlist_sort","name").equals("size"))names.sort((a,b)->{int left=prefs.getStringSet("playlist:"+a,java.util.Collections.emptySet()).size(),right=prefs.getStringSet("playlist:"+b,java.util.Collections.emptySet()).size();int compare=Integer.compare(right,left);return compare!=0?compare:a.compareToIgnoreCase(b);});
         selectTab(R.id.playlists);
         libraryGeneration++;libraryPaged=false;loading=false;searchHandler.removeCallbacksAndMessages(null);
         if(!query.trim().isEmpty()){rememberSearch(query);query="";search.setText("");searchHandler.removeCallbacksAndMessages(null);}
@@ -1745,19 +1807,31 @@ public final class MainActivity extends Activity {
         findViewById(R.id.tracks).setVisibility(View.GONE);permissionPanel.setVisibility(View.GONE);status.setVisibility(View.GONE);
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xff0b0b0c);
         android.widget.LinearLayout content=new android.widget.LinearLayout(this);content.setOrientation(android.widget.LinearLayout.VERTICAL);content.setPadding(queueDp(20),queueDp(12),queueDp(20),queueDp(20));scroll.addView(content);
-        TextView heading=new TextView(this);heading.setText("Your playlists");heading.setTextColor(0xfff6f1e8);heading.setTextSize(23);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);content.addView(heading);
-        TextView subtitle=new TextView(this);subtitle.setText(names.size()+(names.size()==1?" playlist":" playlists")+" saved on this phone");subtitle.setTextColor(0xffaaa29b);subtitle.setTextSize(13);subtitle.setPadding(0,queueDp(4),0,queueDp(8));content.addView(subtitle);
+        android.widget.LinearLayout header=new android.widget.LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);content.addView(header);
+        if(!showingFolder.isEmpty()){TextView back=new TextView(this);back.setText("‹");back.setTextColor(0xffff805f);back.setTextSize(30);back.setGravity(android.view.Gravity.CENTER);back.setContentDescription("Back to playlists");back.setOnClickListener(v->{currentPlaylistFolder="";showPlaylists();});header.addView(back,new android.widget.LinearLayout.LayoutParams(queueDp(48),queueDp(48)));}
+        TextView heading=new TextView(this);heading.setText(showingFolder.isEmpty()?"Your playlists":showingFolder);heading.setTextColor(0xfff6f1e8);heading.setTextSize(23);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);header.addView(heading,new android.widget.LinearLayout.LayoutParams(0,-2,1));
+        TextView sort=new TextView(this);sort.setText("Sort ▾");sort.setTextColor(0xfff6f1e8);sort.setTextSize(13);sort.setGravity(android.view.Gravity.CENTER);sort.setOnClickListener(v->new AppDialogBuilder(this).setTitle("Sort playlists").setItems(new String[]{"Name A–Z","Most songs"},(d,which)->{prefs.edit().putString("playlist_sort",which==0?"name":"size").apply();showPlaylists();}).show());header.addView(sort,new android.widget.LinearLayout.LayoutParams(queueDp(72),queueDp(48)));
+        TextView subtitle=new TextView(this);subtitle.setText(names.size()+(names.size()==1?" playlist":" playlists")+(showingFolder.isEmpty()?" saved on this phone":" in this folder"));subtitle.setTextColor(0xffaaa29b);subtitle.setTextSize(13);subtitle.setPadding(0,queueDp(4),0,queueDp(8));content.addView(subtitle);
         android.widget.LinearLayout actions=new android.widget.LinearLayout(this);actions.setPadding(0,queueDp(12),0,queueDp(12));
-        TextView create=new TextView(this);create.setText("+ Create playlist");create.setTextColor(0xfff6f1e8);create.setTextSize(14);create.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);create.setGravity(android.view.Gravity.CENTER);create.setBackgroundResource(R.drawable.bg_search);create.setOnClickListener(v->createPlaylist());android.widget.LinearLayout.LayoutParams createParams=new android.widget.LinearLayout.LayoutParams(0,queueDp(46),1);createParams.rightMargin=queueDp(8);actions.addView(create,createParams);
-        TextView importButton=new TextView(this);importButton.setText("+ Import playlist");importButton.setTextColor(0xfff6f1e8);importButton.setTextSize(14);importButton.setGravity(android.view.Gravity.CENTER);importButton.setBackgroundResource(R.drawable.bg_search);importButton.setOnClickListener(v->showImportOptions());actions.addView(importButton,new android.widget.LinearLayout.LayoutParams(0,queueDp(46),1));content.addView(actions);
-        if(names.isEmpty()){TextView empty=new TextView(this);empty.setText("Your saved playlists will appear here.");empty.setTextColor(0xffaaa29b);empty.setPadding(0,queueDp(24),0,queueDp(24));content.addView(empty);}
+        TextView create=albumAction("+ Playlist");create.setOnClickListener(v->createPlaylist());android.widget.LinearLayout.LayoutParams createParams=new android.widget.LinearLayout.LayoutParams(0,queueDp(48),1);createParams.rightMargin=queueDp(8);actions.addView(create,createParams);
+        if(showingFolder.isEmpty()){TextView newFolder=albumAction("+ Folder");newFolder.setOnClickListener(v->createPlaylistFolder());android.widget.LinearLayout.LayoutParams folderParams=new android.widget.LinearLayout.LayoutParams(0,queueDp(48),1);folderParams.rightMargin=queueDp(8);actions.addView(newFolder,folderParams);}
+        TextView importButton=albumAction("Import");importButton.setOnClickListener(v->showImportOptions());actions.addView(importButton,new android.widget.LinearLayout.LayoutParams(0,queueDp(48),1));content.addView(actions);
+        if(showingFolder.isEmpty())for(String folder:folders){
+            int count=0;for(String name:playlistNames(prefs))if(folder.equals(prefs.getString(folderKey(name),"")))count++;
+            android.widget.LinearLayout row=new android.widget.LinearLayout(this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setBackgroundResource(android.R.drawable.list_selector_background);
+            android.widget.ImageView icon=new android.widget.ImageView(this);icon.setImageResource(R.drawable.ic_playlist_folder);icon.setPadding(queueDp(12),queueDp(20),queueDp(12),queueDp(20));row.addView(icon,new android.widget.LinearLayout.LayoutParams(queueDp(48),queueDp(64)));
+            TextView name=new TextView(this);name.setText(folder+"\n"+count+(count==1?" playlist":" playlists"));name.setTextColor(0xfff6f1e8);name.setTextSize(15);row.addView(name,new android.widget.LinearLayout.LayoutParams(0,-2,1));
+            TextView menu=new TextView(this);menu.setText("⋮");menu.setTextColor(0xffb8b3ab);menu.setTextSize(24);menu.setGravity(android.view.Gravity.CENTER);menu.setContentDescription("Options for "+folder);menu.setOnClickListener(v->showPlaylistFolderMenu(folder));row.addView(menu,new android.widget.LinearLayout.LayoutParams(queueDp(48),queueDp(48)));
+            row.setOnClickListener(v->{currentPlaylistFolder=folder;showPlaylists();});row.setOnLongClickListener(v->{showPlaylistFolderMenu(folder);return true;});content.addView(row);
+        }
+        if(names.isEmpty()&&(folders.isEmpty()||!showingFolder.isEmpty())){TextView empty=new TextView(this);empty.setText(showingFolder.isEmpty()?"Your saved playlists will appear here.":"Move a playlist here, or create one.");empty.setTextColor(0xffaaa29b);empty.setPadding(0,queueDp(24),0,queueDp(24));content.addView(empty);}
         for(String name:names){int count=prefs.getStringSet("playlist:"+name,java.util.Collections.emptySet()).size();
             android.widget.LinearLayout row=new android.widget.LinearLayout(this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(queueDp(8),0,queueDp(4),0);row.setBackgroundResource(android.R.drawable.list_selector_background);
             android.widget.LinearLayout text=new android.widget.LinearLayout(this);text.setOrientation(android.widget.LinearLayout.VERTICAL);
             TextView label=new TextView(this);label.setText(name);label.setTextSize(16);label.setTextColor(0xfff6f1e8);label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);text.addView(label);
             TextView detail=new TextView(this);detail.setText(count+(count==1?" song":" songs"));detail.setTextColor(0xffaaa29b);detail.setTextSize(12);text.addView(detail);row.addView(text,new android.widget.LinearLayout.LayoutParams(0,-2,1));
-            TextView arrow=new TextView(this);arrow.setText("›");arrow.setTextSize(24);arrow.setTextColor(0xff8f8a83);arrow.setGravity(android.view.Gravity.CENTER);row.addView(arrow,new android.widget.LinearLayout.LayoutParams(queueDp(30),queueDp(48)));
-            row.setContentDescription("Open playlist "+name);row.setOnClickListener(v->loadPlaylist(name));content.addView(row,new android.widget.LinearLayout.LayoutParams(-1,queueDp(68)));
+            TextView menu=new TextView(this);menu.setText("⋮");menu.setTextSize(24);menu.setTextColor(0xff8f8a83);menu.setGravity(android.view.Gravity.CENTER);menu.setContentDescription("Options for playlist "+name);menu.setOnClickListener(v->showPlaylistFolderChoice(name));row.addView(menu,new android.widget.LinearLayout.LayoutParams(queueDp(48),queueDp(48)));
+            row.setContentDescription("Open playlist "+name);row.setOnClickListener(v->loadPlaylist(name));row.setOnLongClickListener(v->{showPlaylistFolderChoice(name);return true;});content.addView(row,new android.widget.LinearLayout.LayoutParams(-1,queueDp(68)));
             View divider=new View(this);divider.setBackgroundColor(0xff302d2b);content.addView(divider,new android.widget.LinearLayout.LayoutParams(-1,queueDp(1)));
         }
         playlistContent=scroll;frame.addView(scroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
@@ -1767,8 +1841,50 @@ public final class MainActivity extends Activity {
         EditText input = new EditText(this); input.setHint("Playlist name");
         new AppDialogBuilder(this).setTitle("New playlist").setView(input).setPositiveButton("Create", (d, w) -> {
             String name = input.getText().toString().trim();
-            if (!name.isEmpty()) {getSharedPreferences("library", MODE_PRIVATE).edit().putStringSet("playlist:" + name, new java.util.HashSet<>()).putString("last_playlist", name).apply();showPlaylists();}
+            if (!name.isEmpty()) {android.content.SharedPreferences.Editor edit=getSharedPreferences("library",MODE_PRIVATE).edit().putStringSet("playlist:"+name,new java.util.HashSet<>()).putString("last_playlist",name);if(!currentPlaylistFolder.isEmpty())edit.putString(folderKey(name),currentPlaylistFolder);edit.apply();showPlaylists();}
         }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void createPlaylistFolder(){createPlaylistFolder(null);}
+    private void createPlaylistFolder(String playlistToMove){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Folder name");
+        new AppDialogBuilder(this).setTitle("New playlist folder").setView(input).setPositiveButton("Create",(d,w)->{
+            String name=input.getText().toString().trim();if(name.isEmpty())return;
+            android.content.SharedPreferences prefs=getSharedPreferences("library",MODE_PRIVATE);List<String> folders=playlistFolders(prefs);
+            for(String existing:folders)if(existing.equalsIgnoreCase(name)){Toast.makeText(this,"Folder already exists",Toast.LENGTH_SHORT).show();return;}
+            folders.add(name);android.content.SharedPreferences.Editor edit=prefs.edit().putStringSet(PLAYLIST_FOLDERS,new java.util.HashSet<>(folders));
+            if(playlistToMove!=null)edit.putString(folderKey(playlistToMove),name);edit.apply();currentPlaylistFolder=name;showPlaylists();
+        }).setNegativeButton("Cancel",null).show();
+    }
+
+    private void showPlaylistFolderChoice(String playlist){
+        android.content.SharedPreferences prefs=getSharedPreferences("library",MODE_PRIVATE);List<String> folders=playlistFolders(prefs);
+        List<String> choices=new ArrayList<>();choices.add("No folder");choices.addAll(folders);choices.add("+ New folder");
+        new AppDialogBuilder(this).setTitle("Move “"+playlist+"” to").setItems(choices.toArray(new String[0]),(d,which)->{
+            if(which==choices.size()-1){createPlaylistFolder(playlist);return;}
+            String destination=which==0?"":choices.get(which);
+            prefs.edit().putString(folderKey(playlist),destination).apply();showPlaylists();
+        }).show();
+    }
+
+    private void showPlaylistFolderMenu(String folder){
+        new AppDialogBuilder(this).setTitle(folder).setItems(new String[]{"Open folder","Rename folder","Remove folder"},(d,which)->{
+            if(which==0){currentPlaylistFolder=folder;showPlaylists();return;}
+            android.content.SharedPreferences prefs=getSharedPreferences("library",MODE_PRIVATE);List<String> folders=playlistFolders(prefs);
+            if(which==1){EditText input=new EditText(this);input.setSingleLine(true);input.setText(folder);input.setSelection(input.length());
+                new AppDialogBuilder(this).setTitle("Rename folder").setView(input).setPositiveButton("Save",(dialog,button)->{
+                    String next=input.getText().toString().trim();if(next.isEmpty()||next.equals(folder))return;
+                    for(String other:folders)if(other.equalsIgnoreCase(next)){Toast.makeText(this,"Folder already exists",Toast.LENGTH_SHORT).show();return;}
+                    folders.remove(folder);folders.add(next);android.content.SharedPreferences.Editor edit=prefs.edit().putStringSet(PLAYLIST_FOLDERS,new java.util.HashSet<>(folders));
+                    for(String name:playlistNames(prefs))if(folder.equals(prefs.getString(folderKey(name),"")))edit.putString(folderKey(name),next);
+                    edit.apply();if(currentPlaylistFolder.equals(folder))currentPlaylistFolder=next;showPlaylists();
+                }).setNegativeButton("Cancel",null).show();return;}
+            new AppDialogBuilder(this).setTitle("Remove “"+folder+"”?").setMessage("Playlists in this folder will move to the top level.").setPositiveButton("Remove folder",(dialog,button)->{
+                folders.remove(folder);android.content.SharedPreferences.Editor edit=prefs.edit().putStringSet(PLAYLIST_FOLDERS,new java.util.HashSet<>(folders));
+                for(String name:playlistNames(prefs))if(folder.equals(prefs.getString(folderKey(name),"")))edit.remove(folderKey(name));
+                edit.apply();if(currentPlaylistFolder.equals(folder))currentPlaylistFolder="";showPlaylists();
+            }).setNegativeButton("Cancel",null).show();
+        }).show();
     }
 
     private void loadPlaylist(String name) {

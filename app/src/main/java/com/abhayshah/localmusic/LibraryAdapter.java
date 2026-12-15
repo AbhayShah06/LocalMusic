@@ -15,12 +15,12 @@ import java.util.List;
 final class LibraryAdapter extends BaseAdapter {
     interface RowListener { void onRow(int position); }
     interface MenuListener { void onMenu(int position); }
-    private final Activity activity; private final List<Track> tracks; private final List<String> labels = new ArrayList<>(); private final RowListener rowListener; private final MenuListener menuListener; private String pendingId = "";
+    private final Activity activity; private final List<Track> tracks; private final List<String> labels = new ArrayList<>(); private final List<Uri> labelArtworks = new ArrayList<>(); private final RowListener rowListener; private final MenuListener menuListener; private String pendingId = "";
     private TrackSelection selection;private RowListener selectionToggle;
     LibraryAdapter(Activity activity, List<Track> tracks, RowListener rowListener, MenuListener menuListener) { this.activity = activity; this.tracks = tracks; this.rowListener = rowListener; this.menuListener = menuListener; }
     void setSelection(TrackSelection state,RowListener toggle){selection=state;selectionToggle=toggle;notifyDataSetChanged();}
     void add(String value) { labels.add(value); notifyDataSetChanged(); }
-    void clear() { labels.clear(); notifyDataSetChanged(); }
+    void clear() { labels.clear(); labelArtworks.clear(); notifyDataSetChanged(); }
     void remove(String value) { labels.remove(value); notifyDataSetChanged(); }
     void appendTracks(List<Track> added) {
         for (Track track : added) labels.add(track.title + "\n" + track.artist + " · " + track.album);
@@ -28,10 +28,12 @@ final class LibraryAdapter extends BaseAdapter {
     }
     void replaceTracks(List<Track> values) {
         labels.clear();
+        labelArtworks.clear();
         for (Track track : values) labels.add(track.title + "\n" + track.artist + " · " + track.album);
         notifyDataSetChanged();
     }
-    void replaceLabels(List<String> values) { labels.clear(); labels.addAll(values); notifyDataSetChanged(); }
+    void replaceLabels(List<String> values) { replaceLabels(values,java.util.Collections.emptyList()); }
+    void replaceLabels(List<String> values,List<Uri> artworks) { labels.clear(); labels.addAll(values); labelArtworks.clear(); labelArtworks.addAll(artworks); notifyDataSetChanged(); }
     void removeFirst(int count) { labels.subList(0,Math.min(count,labels.size())).clear(); notifyDataSetChanged(); }
     void clearPending() { if (!pendingId.isEmpty()) { pendingId = ""; notifyDataSetChanged(); } }
     @Override public int getCount() { return labels.size(); }
@@ -50,6 +52,7 @@ final class LibraryAdapter extends BaseAdapter {
         title.setTextColor(android.graphics.Color.rgb(pending ? 255 : 246, pending ? 128 : 241, pending ? 95 : 232)); row.setAlpha(pending ? .78f : 1f);
         artwork.setImageResource(android.R.drawable.ic_media_play);
         if (position < tracks.size()) ArtworkLoader.into(artwork, tracks.get(position).artworkUri, android.R.drawable.ic_media_play);
+        else if (position < labelArtworks.size()) ArtworkLoader.into(artwork, labelArtworks.get(position), android.R.drawable.ic_media_play);
         row.setOnClickListener(v -> {
             if(selecting&&selectionToggle!=null){selectionToggle.onRow(position);return;}
             if (activity.getSharedPreferences("settings", Activity.MODE_PRIVATE).getBoolean("haptics", true)) v.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
@@ -57,7 +60,7 @@ final class LibraryAdapter extends BaseAdapter {
             v.animate().scaleX(.985f).scaleY(.985f).setDuration(55).withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(90).start()).start();
             rowListener.onRow(position);
         });
-        row.setOnLongClickListener(v->{if(position>=tracks.size()||selectionToggle==null)return false;if(activity.getSharedPreferences("settings",Activity.MODE_PRIVATE).getBoolean("haptics",true))v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);selectionToggle.onRow(position);return true;});
+        row.setOnLongClickListener(v->{if(activity.getSharedPreferences("settings",Activity.MODE_PRIVATE).getBoolean("haptics",true))v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);if(position>=tracks.size()){menuListener.onMenu(position);return true;}if(selectionToggle==null)return false;selectionToggle.onRow(position);return true;});
         more.setOnClickListener(v -> { if (activity.getSharedPreferences("settings", Activity.MODE_PRIVATE).getBoolean("haptics", true)) v.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); if(selecting&&selectionToggle!=null)selectionToggle.onRow(position);else menuListener.onMenu(position); });
         return row;
     }

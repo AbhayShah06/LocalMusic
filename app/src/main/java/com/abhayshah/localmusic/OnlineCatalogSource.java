@@ -45,8 +45,12 @@ final class OnlineCatalogSource implements CatalogSource {
         Resolution(Track playable, List<Track> radio) { this.playable = playable; this.radio = radio; }
     }
     static final class Album {
-        final String id, title, year; final Uri artwork;
-        Album(String id, String title, String year, Uri artwork) { this.id=id; this.title=title; this.year=year; this.artwork=artwork; }
+        final String id, title, artist, year; final Uri artwork;
+        Album(String id, String title, String artist, String year, Uri artwork) { this.id=id; this.title=title; this.artist=artist; this.year=year; this.artwork=artwork; }
+    }
+    static final class ArtistHit {
+        final String name; final Uri artwork;
+        ArtistHit(String name, Uri artwork) { this.name=name; this.artwork=artwork; }
     }
     static final class ArtistCatalog {
         final String name; final List<Track> songs; final List<Album> albums;
@@ -57,7 +61,7 @@ final class OnlineCatalogSource implements CatalogSource {
         try {
             JSONObject data = catalogJson(CLOUD_CATALOG + "artist&q=" + java.net.URLEncoder.encode(name, "UTF-8"));
             List<Album> albums = new ArrayList<>(); JSONArray values=data.optJSONArray("albums");
-            if(values!=null)for(int i=0;i<values.length();i++){JSONObject item=values.optJSONObject(i);if(item!=null){String artwork=item.optString("artwork");albums.add(new Album(item.optString("id"),item.optString("title"),item.optString("year"),artwork.startsWith("https://")?Uri.parse(artwork):null));}}
+            if(values!=null)for(int i=0;i<values.length();i++){JSONObject item=values.optJSONObject(i);if(item!=null){String artwork=item.optString("artwork");albums.add(new Album(item.optString("id"),item.optString("title"),data.optString("name",name),item.optString("year"),artwork.startsWith("https://")?Uri.parse(artwork):null));}}
             return new ArtistCatalog(data.optString("name",name), catalogTracks(data), albums);
         } catch(Exception unavailable) { return new ArtistCatalog(name, Collections.emptyList(), Collections.emptyList()); }
     }
@@ -65,6 +69,20 @@ final class OnlineCatalogSource implements CatalogSource {
     List<Track> albumTracks(String id) {
         try { return catalogTracks(catalogJson(CLOUD_CATALOG + "album&id=" + java.net.URLEncoder.encode(id,"UTF-8"))); }
         catch(Exception unavailable) { return Collections.emptyList(); }
+    }
+
+    List<Album> searchAlbums(String query){
+        List<Album> albums=new ArrayList<>();
+        try{JSONArray values=catalogJson(CLOUD_CATALOG+"albums&q="+java.net.URLEncoder.encode(query,"UTF-8")).optJSONArray("albums");
+            if(values!=null)for(int i=0;i<values.length();i++){JSONObject item=values.optJSONObject(i);if(item==null)continue;String artwork=item.optString("artwork");albums.add(new Album(item.optString("id"),item.optString("title"),item.optString("artist"),item.optString("year"),artwork.startsWith("https://")?Uri.parse(artwork):null));}
+        }catch(Exception ignored){}return albums;
+    }
+
+    List<ArtistHit> searchArtists(String query){
+        List<ArtistHit> artists=new ArrayList<>();
+        try{JSONArray values=catalogJson(CLOUD_CATALOG+"artists&q="+java.net.URLEncoder.encode(query,"UTF-8")).optJSONArray("artists");
+            if(values!=null)for(int i=0;i<values.length();i++){JSONObject item=values.optJSONObject(i);if(item==null)continue;String artwork=item.optString("artwork");artists.add(new ArtistHit(item.optString("name"),artwork.startsWith("https://")?Uri.parse(artwork):null));}
+        }catch(Exception ignored){}return artists;
     }
 
     private static JSONObject catalogJson(String address) throws Exception {

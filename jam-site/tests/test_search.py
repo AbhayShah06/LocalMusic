@@ -36,6 +36,8 @@ class SearchRankingTest(unittest.TestCase):
     def test_artist_and_album_catalog_use_release_ids(self):
         class FakeMusic:
             def search(self, query, filter, limit):
+                if filter == "albums":
+                    return [{"title": "Alluvium", "browseId": "MPREalbum123", "artists": [{"name": "C Duncan"}], "thumbnails": [{"url": "https://example.com/cover.jpg"}]}]
                 return [{"artist": "C Duncan", "browseId": "UCartist123"}]
             def get_artist(self, browse_id):
                 self_test.assertEqual(browse_id, "UCartist123")
@@ -45,7 +47,8 @@ class SearchRankingTest(unittest.TestCase):
                 return [{"browseId": "MPREalbum123", "title": "Album", "year": "2020", "thumbnails": [{"url": "https://example.com/cover.jpg"}]}]
             def get_album(self, browse_id):
                 self_test.assertEqual(browse_id, "MPREalbum123")
-                return {"title": "Album", "tracks": [{"videoId": "abcdefghijk", "title": "Song", "artists": [{"name": "C Duncan"}]}]}
+                return {"title": "Album", "thumbnails": [{"url": "https://example.com/cover.jpg"}],
+                        "tracks": [{"videoId": "abcdefghijk", "title": "Song", "artists": [{"name": "C Duncan"}], "thumbnails": None}]}
         self_test = self
         with patch.object(search, "YTMusic", FakeMusic):
             endpoint = search.handler.__new__(search.handler)
@@ -59,6 +62,13 @@ class SearchRankingTest(unittest.TestCase):
             endpoint.path = "/api/search?mode=album&id=MPREalbum123"
             endpoint.do_GET()
             self.assertEqual(replies[-1][1]["tracks"][0]["album"], "Album")
+            self.assertEqual(replies[-1][1]["tracks"][0]["artwork"], "https://example.com/cover.jpg")
+            endpoint.path = "/api/search?mode=albums&q=Alluvium"
+            endpoint.do_GET()
+            self.assertEqual(replies[-1][1]["albums"][0]["artist"], "C Duncan")
+            endpoint.path = "/api/search?mode=artists&q=C%20Duncan"
+            endpoint.do_GET()
+            self.assertEqual(replies[-1][1]["artists"][0]["name"], "C Duncan")
 
 
 if __name__ == "__main__":

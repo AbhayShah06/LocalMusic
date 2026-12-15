@@ -12,6 +12,8 @@ import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isSelected;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
+import static androidx.test.espresso.matcher.ViewMatchers.withHint;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.hamcrest.Matchers.not;
 
@@ -37,10 +39,36 @@ public class HomeUiTest {
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
             onView(withId(R.id.playlists)).perform(click());
             onView(withText("Your playlists")).check(matches(isDisplayed()));
-            onView(withText("+ Import playlist")).perform(click());
+            onView(withText("Import")).perform(click());
             androidx.test.espresso.Espresso.pressBack();
             onView(withText("Your playlists")).check(matches(isDisplayed()));
         }
+    }
+    @Test public void searchHintFollowsMusicCategoryWithoutAnotherDialog() {
+        try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
+            onView(withId(R.id.albums)).perform(click());
+            onView(withId(R.id.search)).check(matches(withHint("Search albums")));
+            onView(withId(R.id.artists)).perform(click());
+            onView(withId(R.id.search)).check(matches(withHint("Search artists")));
+            onView(withId(R.id.songs)).perform(click());
+            onView(withId(R.id.search)).check(matches(withHint("Search music")));
+        }
+    }
+    @Test public void playlistCanMoveIntoFolderWithoutChangingItsSongs() {
+        android.content.Context context=ApplicationProvider.getApplicationContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("library",0);
+        String playlist="QA playlist "+System.nanoTime(),folder="QA Chill "+System.nanoTime();
+        java.util.Set<String> folders=new java.util.HashSet<>(prefs.getStringSet("playlist_folders",java.util.Collections.emptySet()));folders.add(folder);
+        prefs.edit().putStringSet("playlist:"+playlist,new java.util.HashSet<>(java.util.Collections.singleton("fixture-song"))).putStringSet("playlist_folders",folders).commit();
+        try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
+            onView(withId(R.id.playlists)).perform(click());
+            onView(withContentDescription("Options for playlist "+playlist)).perform(click());
+            onView(withText(folder)).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
+            org.junit.Assert.assertEquals(folder,prefs.getString("playlist_folder:"+playlist,""));
+            org.junit.Assert.assertEquals(1,prefs.getStringSet("playlist:"+playlist,java.util.Collections.emptySet()).size());
+            onView(withText(folder+"\n1 playlist")).perform(click());
+            onView(withText(playlist)).check(matches(isDisplayed()));
+        }finally{folders.remove(folder);prefs.edit().remove("playlist:"+playlist).remove("playlist_folder:"+playlist).putStringSet("playlist_folders",folders).commit();}
     }
     @Test public void backFromPlaylistsReturnsToForYou() {
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
