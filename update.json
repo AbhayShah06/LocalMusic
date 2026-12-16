@@ -1,7 +1,7 @@
 {
-  "versionCode": 50,
-  "versionName": "0.12.33",
-  "notes": "Cleaner player controls and lyrics, album art and actions, direct artist and album search, and playlist folders.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.33/LocalMusic-0.12.33.apk",
-  "sha256": "C01B0D7BEEA409571ACAD98E304D1C12CD180531B96383A1A1D6E2CB3A6FEA9A"
+  "versionCode": 51,
+  "versionName": "0.12.34",
+  "notes": "Playlist shuffle stays within the playlist. Choose Smart Shuffle to mix in related songs.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.34/LocalMusic-0.12.34.apk",
+  "sha256": "61D229F818A8DB5BF4E4CA09080FFC995C736BEF4C358640346B8DF4162B4EE9"
 }
