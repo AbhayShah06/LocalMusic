@@ -47,6 +47,8 @@ public final class PlaybackService extends MediaSessionService {
     static final String ACTION_SET_RADIO = "com.abhayshah.localmusic.SET_RADIO";
     static final String ACTION_REFRESH_RADIO = "com.abhayshah.localmusic.REFRESH_RADIO";
     static final String ACTION_STOP_RADIO = "com.abhayshah.localmusic.STOP_RADIO";
+    static final String ACTION_PLAYLIST_SHUFFLE = "com.abhayshah.localmusic.PLAYLIST_SHUFFLE";
+    static final String EXTRA_SHUFFLE_MODE = "shuffle_mode";
     private AutoplayQueue autoplayQueue;
     private final Map<String, Track> jamCatalog = new ConcurrentHashMap<>();
     private final Set<String> jamSearches = ConcurrentHashMap.newKeySet();
@@ -237,15 +239,32 @@ public final class PlaybackService extends MediaSessionService {
         if(intent!=null && PlaybackCollection.ACTION.equals(intent.getAction())){
             try{
                 List<MediaItem> collection=PlaybackCollection.items(this,intent.getStringExtra("tracks"));
-                if(!collection.isEmpty()){autoplayQueue.stop();player.setShuffleModeEnabled(false);player.setRepeatMode(Player.REPEAT_MODE_OFF);int position=Math.max(0,Math.min(collection.size()-1,intent.getIntExtra("position",0)));player.setMediaItems(collection,position,0);player.prepare();allowManualPlaybackDuringCall();player.play();MediaItem first=collection.get(position);MediaMetadata metadata=first.mediaMetadata;String id=Track.originalId(first.mediaId);if(id.startsWith("online:"))autoplayQueue.followCollection(new Track(id,Uri.EMPTY,String.valueOf(metadata.title),String.valueOf(metadata.artist),String.valueOf(metadata.albumTitle)));}
+                if(!collection.isEmpty()){boolean playlist=intent.getBooleanExtra("playlist",false);autoplayQueue.stop();prefs.edit().putBoolean("playlist_queue",playlist).putBoolean("smart_shuffle",false).apply();player.setShuffleModeEnabled(false);player.setRepeatMode(Player.REPEAT_MODE_OFF);int position=Math.max(0,Math.min(collection.size()-1,intent.getIntExtra("position",0)));player.setMediaItems(collection,position,0);player.prepare();allowManualPlaybackDuringCall();player.play();MediaItem first=collection.get(position);MediaMetadata metadata=first.mediaMetadata;String id=Track.originalId(first.mediaId);if(!playlist&&id.startsWith("online:"))autoplayQueue.followCollection(new Track(id,Uri.EMPTY,String.valueOf(metadata.title),String.valueOf(metadata.artist),String.valueOf(metadata.albumTitle)));}
             }catch(Exception invalid){android.widget.Toast.makeText(this,"Could not open this collection",android.widget.Toast.LENGTH_SHORT).show();}
+        } else if(intent!=null && ACTION_PLAYLIST_SHUFFLE.equals(intent.getAction())){
+            if(prefs.getBoolean("playlist_queue",false)&&player.getCurrentMediaItem()!=null){
+                int mode=intent.getIntExtra(EXTRA_SHUFFLE_MODE,0);
+                autoplayQueue.stopAndRemoveUpcoming();
+                prefs.edit().putBoolean("smart_shuffle",false).apply();
+                player.setShuffleModeEnabled(mode!=0);
+                if(mode==2){
+                    MediaItem first=player.getCurrentMediaItem();String id=Track.originalId(first.mediaId);
+                    if(id.startsWith("online:")){
+                        MediaMetadata metadata=first.mediaMetadata;
+                        prefs.edit().putBoolean("smart_shuffle",true).apply();
+                        autoplayQueue.followCollection(new Track(id,Uri.EMPTY,String.valueOf(metadata.title),String.valueOf(metadata.artist),String.valueOf(metadata.albumTitle)));
+                    }else android.widget.Toast.makeText(this,"Smart Shuffle needs a streamed song",android.widget.Toast.LENGTH_SHORT).show();
+                }
+            }
         } else if(intent!=null && ACTION_SET_RADIO.equals(intent.getAction())){
+            prefs.edit().putBoolean("playlist_queue",false).putBoolean("smart_shuffle",false).apply();
             autoplayQueue.configure(intent.getStringExtra("radio_seed"),intent.getStringExtra("radio_candidates"),
                     intent.getBooleanExtra("radio_collection",false),intent.getStringExtra("radio_genre"));
         } else if(intent!=null && ACTION_REFRESH_RADIO.equals(intent.getAction())){
             autoplayQueue.refresh();
         } else if(intent!=null && ACTION_STOP_RADIO.equals(intent.getAction())){
             autoplayQueue.stop();
+            prefs.edit().putBoolean("playlist_queue",false).putBoolean("smart_shuffle",false).apply();
         } else if (intent != null && ACTION_SET_SLEEP_TIMER.equals(intent.getAction())) {
             setSleepTimer(intent.getLongExtra(EXTRA_SLEEP_MINUTES, 0));
         } else if (intent != null && ACTION_START_JAM.equals(intent.getAction())) {

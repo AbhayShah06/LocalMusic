@@ -65,6 +65,7 @@ public final class MainActivity extends Activity {
     private int mixBrowsePage;
     private static final int WINDOW_SIZE = 400;
     private final List<Track> tracks = new ArrayList<>();
+    private boolean browsingPlaylist;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final java.util.concurrent.ThreadPoolExecutor searchIo = (java.util.concurrent.ThreadPoolExecutor)Executors.newFixedThreadPool(2);
     private java.util.concurrent.Future<?> pageSearch;
@@ -380,6 +381,7 @@ public final class MainActivity extends Activity {
     private final List<OnlineCatalogSource.ArtistHit> remoteArtists=new ArrayList<>();
     private void resetAndLoad() {
         clearLibrarySelection();
+        browsingPlaylist=false;
         if(pageSearch!=null)pageSearch.cancel(true);searchIo.purge();
         libraryGeneration++; libraryPaged=true;
         offset = 0; exhausted = false; loading = false; tracks.clear(); adapter.clear();
@@ -463,6 +465,7 @@ public final class MainActivity extends Activity {
         if(group.equals("remote-album")){if(position>=0&&position<remoteAlbums.size())showAlbumPage(remoteAlbums.get(position));return;}
         if (group.isEmpty()) {
             if (controller == null || tracks.isEmpty()) return;
+            if (browsingPlaylist) { playPlaylistTracks(new ArrayList<>(tracks),position); return; }
             if (remoteMode && tracks.get(position).stableId.startsWith("online:")) { resolveAndPlayOnline(new ArrayList<>(tracks), position); return; }
             stopRadio();
             List<androidx.media3.common.MediaItem> queue = new ArrayList<>();
@@ -542,8 +545,9 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 31) backgroundArtwork.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(44f, 44f, android.graphics.Shader.TileMode.CLAMP));
         Runnable refresh = () -> {
             if (controller == null) return;
-            String shuffleLabel=controller.getShuffleModeEnabled()?"Shuffle on":"Shuffle off";
-            ((TextView)dialog.findViewById(R.id.fullShuffleLabel)).setText("Shuffle");dialog.findViewById(R.id.fullShuffle).setContentDescription(shuffleLabel);
+            boolean smartShuffle=getSharedPreferences(PlaybackService.PREFS,MODE_PRIVATE).getBoolean("smart_shuffle",false);
+            String shuffleLabel=smartShuffle?"Smart Shuffle":controller.getShuffleModeEnabled()?"Shuffle on":"Shuffle off";
+            ((TextView)dialog.findViewById(R.id.fullShuffleLabel)).setText(smartShuffle?"Smart Shuffle":"Shuffle");dialog.findViewById(R.id.fullShuffle).setContentDescription(shuffleLabel);
             ((android.widget.ImageView)dialog.findViewById(R.id.fullShuffleIcon)).setImageTintList(android.content.res.ColorStateList.valueOf(controller.getShuffleModeEnabled()?0xffff805f:0xffb8b3ab));
             String repeatLabel=controller.getRepeatMode()==Player.REPEAT_MODE_ONE?"Repeat one":controller.getRepeatMode()==Player.REPEAT_MODE_ALL?"Repeat all":"Repeat off";
             ((TextView)dialog.findViewById(R.id.fullRepeatLabel)).setText(repeatLabel);dialog.findViewById(R.id.fullRepeat).setContentDescription(repeatLabel);
@@ -572,7 +576,17 @@ public final class MainActivity extends Activity {
         dialog.findViewById(R.id.fullPrevious).setOnClickListener(v -> { if(controller!=null)controller.seekToPreviousMediaItem(); });
         dialog.findViewById(R.id.fullNext).setOnClickListener(v -> { if(controller!=null)controller.seekToNextMediaItem(); });
         dialog.findViewById(R.id.fullQueue).setOnClickListener(v -> showQueue());
-        dialog.findViewById(R.id.fullShuffle).setOnClickListener(v -> {if(controller!=null){controller.setShuffleModeEnabled(!controller.getShuffleModeEnabled());refresh.run();}});
+        dialog.findViewById(R.id.fullShuffle).setOnClickListener(v -> {
+            if(controller==null)return;
+            if(getSharedPreferences(PlaybackService.PREFS,MODE_PRIVATE).getBoolean("playlist_queue",false)){
+                int current=getSharedPreferences(PlaybackService.PREFS,MODE_PRIVATE).getBoolean("smart_shuffle",false)?2:controller.getShuffleModeEnabled()?1:0;
+                new AppDialogBuilder(this).setTitle("Playlist playback")
+                        .setSingleChoiceItems(new String[]{"Play in order","Shuffle playlist","Smart Shuffle · add similar songs"},current,(choice,which)->{
+                            startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_PLAYLIST_SHUFFLE).putExtra(PlaybackService.EXTRA_SHUFFLE_MODE,which));
+                            choice.dismiss();main.postDelayed(refresh,250);
+                        }).show();
+            }else{controller.setShuffleModeEnabled(!controller.getShuffleModeEnabled());refresh.run();}
+        });
         dialog.findViewById(R.id.fullMore).setOnClickListener(v -> showCurrentSongActions());
         dialog.findViewById(R.id.fullRepeat).setOnClickListener(v -> {toggleRepeat();refresh.run();});
         dialog.findViewById(R.id.fullLyrics).setOnClickListener(v -> { Track current = currentTrack(); if (current != null) showLyrics(current); });
@@ -853,6 +867,7 @@ public final class MainActivity extends Activity {
 
     private void loadListeningList(boolean mix) {
         clearLibrarySelection();
+        browsingPlaylist=false;
         libraryGeneration++;libraryPaged=false;loading=false;searchHandler.removeCallbacksAndMessages(null);
         selectTab(R.id.songs);
         List<Track> found = mix ? ListeningHistory.dailyMix(this, 50) : ListeningHistory.recent(this, 50);
@@ -976,7 +991,7 @@ public final class MainActivity extends Activity {
     }
     void previewPersonalMix(String name, List<Track> mix) {
         if(isDestroyed()||isFinishing()||panelShowing("mix"))return;
-        rememberPanel("mix",MixDialog.show(this,name,mix,this::playMixTracks,this::addTracksToPlaylist,this::downloadCollection,this::showCollectionTrackActions,
+        rememberPanel("mix",MixDialog.show(this,name,mix,(songs,position)->playPlaylistTracks(songs,position),this::addTracksToPlaylist,this::downloadCollection,this::showCollectionTrackActions,
                 done->loadPlaylistSuggestions(mix,done),(track,done)->saveTrackToPlaylist(name,track,added->{if(added)mix.add(track);done.accept(added);}),track->{removeTrackFromPlaylist(name,track);mix.removeIf(saved->saved.stableId.equals(track.stableId));}));
     }
 
@@ -1106,8 +1121,15 @@ public final class MainActivity extends Activity {
         status.setText("Playing mix");
     }
 
+    private void playPlaylistTracks(List<Track> songs,int position){
+        if(controller==null||position<0||position>=songs.size())return;
+        streamRequest.incrementAndGet();PlaybackCollection.request(this,songs,position,true);
+        status.setText("Playing playlist");
+    }
+
     private void loadDownloads() {
         clearLibrarySelection();
+        browsingPlaylist=false;
         selectTab(R.id.songs);libraryGeneration++;libraryPaged=false;loading=false;searchHandler.removeCallbacksAndMessages(null);
         findViewById(R.id.downloadActionsBar).setVisibility(View.VISIBLE);
         List<Track> found = DownloadStore.all(this); group = ""; tracks.clear(); tracks.addAll(found); adapter.replaceTracks(found);
@@ -1678,6 +1700,7 @@ public final class MainActivity extends Activity {
 
     private void loadSavedTracks(String key, String label) {
         clearLibrarySelection();
+        browsingPlaylist=key.startsWith("playlist:");
         selectTab(R.id.songs);libraryGeneration++;libraryPaged=false;loading=false;searchHandler.removeCallbacksAndMessages(null);
         int generation=libraryGeneration;
         android.content.SharedPreferences library = getSharedPreferences("library", MODE_PRIVATE);

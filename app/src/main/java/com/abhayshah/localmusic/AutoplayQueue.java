@@ -19,7 +19,7 @@ final class AutoplayQueue {
     private final Set<String> unavailable=ConcurrentHashMap.newKeySet();
     private Track seed;private String genre;private int genreQueryIndex;private volatile int generation;private boolean busy,deferredTail;private volatile boolean closed;private int emptyRefills;private final Runnable retry=this::refill;
     AutoplayQueue(Context context,ExoPlayer player,Handler main){this.context=context;this.player=player;this.main=main;
-        try{String saved=context.getSharedPreferences("radio",0).getString("seed","");if(!saved.isEmpty()){seed=read(new JSONArray(saved)).get(0);used.add(seed.stableId);deferredTail=context.getSharedPreferences("radio",0).getBoolean("collection",false);genre=context.getSharedPreferences("radio",0).getString("genre",null);}}catch(Exception ignored){}
+        try{String saved=context.getSharedPreferences("radio",0).getString("seed","");if(!saved.isEmpty()){seed=read(new JSONArray(saved)).get(0);used.add(seed.stableId);deferredTail=context.getSharedPreferences("radio",0).getBoolean("collection",false)&&!context.getSharedPreferences(PlaybackService.PREFS,0).getBoolean("smart_shuffle",false);genre=context.getSharedPreferences("radio",0).getString("genre",null);}}catch(Exception ignored){}
     }
     void configure(String seedJson,String candidates){
         configure(seedJson,candidates,false,null);
@@ -27,13 +27,19 @@ final class AutoplayQueue {
     void followCollection(Track original){try{configure(JamClient.hostCatalog(Collections.singletonList(original.original())),"[]",true);}catch(Exception invalid){stop();android.util.Log.w("AutoplayQueue","Could not start collection autoplay",invalid);}}
     void configure(String seedJson,String candidates,boolean collection){configure(seedJson,candidates,collection,null);}
     void configure(String seedJson,String candidates,boolean collection,String selectedGenre){
-        stop();try{seed=read(new JSONArray(seedJson)).get(0).original();pool.addAll(read(new JSONArray(candidates)));used.add(seed.stableId);deferredTail=collection;genre=selectedGenre;context.getSharedPreferences("radio",0).edit().putString("seed",seedJson).putBoolean("collection",collection).putString("genre",selectedGenre).apply();refill();}catch(Exception ignored){stop();}
+        stop();try{seed=read(new JSONArray(seedJson)).get(0).original();pool.addAll(read(new JSONArray(candidates)));used.add(seed.stableId);deferredTail=collection&&!context.getSharedPreferences(PlaybackService.PREFS,0).getBoolean("smart_shuffle",false);genre=selectedGenre;context.getSharedPreferences("radio",0).edit().putString("seed",seedJson).putBoolean("collection",collection).putString("genre",selectedGenre).apply();refill();}catch(Exception ignored){stop();}
     }
     void stop(){generation++;seed=null;genre=null;genreQueryIndex=0;pool.clear();used.clear();usedSongs.clear();unavailable.clear();busy=false;deferredTail=false;emptyRefills=0;main.removeCallbacks(retry);context.getSharedPreferences("radio",0).edit().remove("seed").remove("collection").remove("genre").apply();}
+    void stopAndRemoveUpcoming(){
+        stop();
+        for(int i=player.getMediaItemCount()-1;i>=0;i--)
+            if(i!=player.getCurrentMediaItemIndex()&&player.getMediaItemAt(i).mediaId.startsWith("auto:"))player.removeMediaItem(i);
+    }
     void markUnavailable(String id){unavailable.add(id);used.add(id);pool.removeIf(track->id.equals(Track.originalId(track.stableId)));}
     boolean canRefill(){return !closed && seed!=null && player.getRepeatMode()==androidx.media3.common.Player.REPEAT_MODE_OFF
             && context.getSharedPreferences("settings",0).getBoolean("autoplay",true);}
     void followManualQueueTail(){
+        if(context.getSharedPreferences(PlaybackService.PREFS,0).getBoolean("smart_shuffle",false))return;
         if(!canRefill()||player.getMediaItemCount()<2)return;
         Track tail=null;
         for(int i=Math.max(0,player.getCurrentMediaItemIndex());i<player.getMediaItemCount();i++){
@@ -109,7 +115,8 @@ final class AutoplayQueue {
                 Set<String> queued=new HashSet<>();for(int i=0;i<player.getMediaItemCount();i++)queued.add(Track.originalId(player.getMediaItemAt(i).mediaId));
                 boolean resumeEnded=player.getPlaybackState()==androidx.media3.common.Player.STATE_ENDED&&player.getPlayWhenReady()&&!player.hasNextMediaItem();
                 int added=0;
-                for(Track track:ready){if(upcoming()>=5||!queued.add(track.stableId)||!roomForAuto())continue;used.add(track.stableId);usedSongs.add(RecordingIdentity.key(track.title,track.artist));RadioHistory.record(context,track);MediaItem item=StreamPlayback.item(context,track).buildUpon().setMediaId("auto:"+track.stableId).setCustomCacheKey(track.stableId).build();player.addMediaItem(item);added++;}
+                boolean smart=context.getSharedPreferences(PlaybackService.PREFS,0).getBoolean("smart_shuffle",false);
+                for(Track track:ready){if(upcoming()>=5||!queued.add(track.stableId)||!roomForAuto())continue;used.add(track.stableId);usedSongs.add(RecordingIdentity.key(track.title,track.artist));RadioHistory.record(context,track);MediaItem item=StreamPlayback.item(context,track).buildUpon().setMediaId("auto:"+track.stableId).setCustomCacheKey(track.stableId).build();if(smart)player.addMediaItem(Math.min(player.getMediaItemCount(),player.getCurrentMediaItemIndex()+3+added*3),item);else player.addMediaItem(item);added++;}
                 if(resumeEnded&&added>0&&player.hasNextMediaItem()){player.seekToNextMediaItem();player.prepare();player.play();}
                 while(used.size()>500)used.remove(used.iterator().next());
                 while(usedSongs.size()>500)usedSongs.remove(usedSongs.iterator().next());
