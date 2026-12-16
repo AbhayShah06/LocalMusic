@@ -1,7 +1,7 @@
 {
-  "versionCode": 49,
-  "versionName": "0.12.32",
-  "notes": "Artist releases and album tracks, Now Playing shuffle, and lyrics that follow until you scroll.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.32/LocalMusic-0.12.32.apk",
-  "sha256": "479180D0CBC2D627362E41B38DA9C4D7115814F35087A9295F080B55F337D7D5"
+  "versionCode": 50,
+  "versionName": "0.12.33",
+  "notes": "Cleaner player controls and lyrics, album art and actions, direct artist and album search, and playlist folders.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.33/LocalMusic-0.12.33.apk",
+  "sha256": "C01B0D7BEEA409571ACAD98E304D1C12CD180531B96383A1A1D6E2CB3A6FEA9A"
 }
