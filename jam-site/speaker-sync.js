@@ -20,9 +20,13 @@
   const correction = (actual, expected, readyState, seeking, now, lastSeek, targetBuffered = false) => {
     const error = actual - expected;
     if (readyState < 3 || seeking) return { seek: false, rate: 1 };
-    if (Math.abs(error) > .45 && targetBuffered && now - lastSeek > 1200) return { seek: true, rate: 1 };
-    if (Math.abs(error) > 3 && now - lastSeek > 3000) return { seek: true, rate: 1 };
-    return { seek: false, rate: Math.abs(error) < .08 ? 1 : error > 0 ? .96 : 1.04 };
+    const size = Math.abs(error);
+    // Seek only for a big gap (1 s if already buffered, 2 s otherwise), at most once per 3 s.
+    if (size > (targetBuffered ? 1 : 2) && now - lastSeek > 3000) return { seek: true, rate: 1 };
+    if (size < .04) return { seek: false, rate: 1 };
+    // Ease back toward the host: the bigger the gap, the harder the nudge, within 10%.
+    const nudge = Math.min(.1, Math.sqrt(size) * .15);
+    return { seek: false, rate: error > 0 ? 1 - nudge : 1 + nudge };
   };
   const api = { sample, phase, drift, rate, correction };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

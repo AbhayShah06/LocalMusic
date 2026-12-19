@@ -7,7 +7,7 @@
   const API = String(window.LOCALMUSIC_JAM_API || "").replace(/\/$/, "");
   const sync = window.LocalMusicSpeakerSync;
   const clientId = crypto.randomUUID ? crypto.randomUUID() : "00000000-0000-4000-8000-" + Math.random().toString(16).slice(2).padEnd(12, "0").slice(0, 12);
-  let room = "", snapshot = null, enabled = false, needsGesture = false, offset = 0, activeUrl = "", failedUrl = "", heartbeat = null, heartbeatTicks = 0, initialSeek = false, lastSeek = 0, playPending = false, wakeLock = null;
+  let room = "", snapshot = null, enabled = false, needsGesture = false, offset = 0, clockKnown = false, activeUrl = "", failedUrl = "", heartbeat = null, heartbeatTicks = 0, initialSeek = false, lastSeek = 0, playPending = false, wakeLock = null;
   audio.volume = .25;
 
   async function keepScreenAwake() {
@@ -33,7 +33,9 @@
   async function readClock() {
     if (!room) return;
     const samples = [];
-    await Promise.all(Array.from({ length: 5 }, async () => {
+    // One request at a time: parallel requests queue behind each other and skew the round trip.
+    for (let i = 0; i < 6; i++) {
+      if (i) await new Promise(resolve => setTimeout(resolve, 200));
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 1500);
       try {
@@ -43,9 +45,13 @@
         const after = Date.now();
         if (response.ok) samples.push(sync.sample(before, data.receivedAt, data.sentAt, after));
       } catch { } finally { clearTimeout(timer); }
-    }));
-    samples.sort((a, b) => a.rtt - b.rtt);
-    if (samples.length) offset = samples.slice(0, 3).reduce((sum, sample) => sum + sample.offset, 0) / Math.min(3, samples.length);
+    }
+    // The fastest round trip has the least queueing noise. Blend it in so one odd sample cannot jerk the clock.
+    if (samples.length) {
+      const best = samples.reduce((a, b) => (b.rtt < a.rtt ? b : a));
+      offset = clockKnown ? offset * .6 + best.offset * .4 : best.offset;
+      clockKnown = true;
+    }
   }
   function expected(playback) {
     const elapsed = playback.playing ? Math.max(0, Date.now() + offset - Number(playback.positionUpdatedAt || Date.now())) : 0;
@@ -126,7 +132,7 @@
       await readClock();
       if (!heartbeat) heartbeat = setInterval(() => {
         tellServer(true).catch(() => {});
-        if (++heartbeatTicks % 4 === 0) readClock().catch(() => {});
+        if (++heartbeatTicks % 2 === 0) readClock().catch(() => {});
       }, 15000);
       await follow();
     } catch (error) { await stop(); status.textContent = error.message || "Could not start speaker"; }
@@ -138,5 +144,5 @@
   audio.addEventListener("loadedmetadata", follow);
   window.addEventListener("jam-state", event => { room = event.detail.room; snapshot = event.detail.data; follow(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && enabled) { keepScreenAwake(); tellServer(true).catch(() => {}); readClock().then(follow); } });
-  setInterval(() => { if (enabled && !document.hidden) follow(); }, 1200);
+  setInterval(() => { if (enabled && !document.hidden) follow(); }, 500);
 })();
