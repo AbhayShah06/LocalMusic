@@ -549,7 +549,7 @@ public final class PlaybackService extends MediaSessionService {
     private void recoverExpiredOnlineStream(PlaybackException error) {
         if (player == null || player.getCurrentMediaItem() == null) return;
         MediaItem failed = player.getCurrentMediaItem(); String sourceId = originalOnlineId(failed.mediaId);
-        if (sourceId == null) return;
+        if (sourceId == null) { skipUnplayableLocalItem(failed, error); return; }
         consecutivePlaybackFailures++;
         android.util.Log.w("PlaybackService", "Online playback failed: " + failed.mediaId + " code=" + error.errorCode, error);
         if (isUnavailableVideo(error) || failed.mediaId.equals(lastRecoveryId)) {
@@ -569,6 +569,22 @@ public final class PlaybackService extends MediaSessionService {
                 stateHandler.post(() -> skipFailedOnlineItem(failed, sourceId));
             }
         });
+    }
+
+    /** A local or otherwise non-online item failed: move on instead of leaving the player idle with an error. */
+    private void skipUnplayableLocalItem(MediaItem failed, PlaybackException error) {
+        if (player == null || destroyed || player.getCurrentMediaItem() == null
+                || !failed.mediaId.equals(player.getCurrentMediaItem().mediaId)) return;
+        consecutivePlaybackFailures++;
+        android.util.Log.w("PlaybackService", "Playback failed for " + failed.mediaId + " code=" + error.errorCode, error);
+        if (consecutivePlaybackFailures > 5 || !player.hasNextMediaItem()) {
+            android.widget.Toast.makeText(this, "This song can't be played.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        boolean resume = player.getPlayWhenReady();
+        player.seekToNextMediaItem();
+        player.prepare();
+        player.setPlayWhenReady(resume);
     }
 
     private static boolean isUnavailableVideo(Throwable failure) {

@@ -464,7 +464,7 @@ public final class MainActivity extends Activity {
         if(group.equals("remote-artist")){if(position>=0&&position<remoteArtists.size())showArtistPage(remoteArtists.get(position).name);return;}
         if(group.equals("remote-album")){if(position>=0&&position<remoteAlbums.size())showAlbumPage(remoteAlbums.get(position));return;}
         if (group.isEmpty()) {
-            if (controller == null || tracks.isEmpty()) return;
+            if (controller == null || tracks.isEmpty() || position < 0 || position >= tracks.size()) return;
             if (browsingPlaylist) { playPlaylistTracks(new ArrayList<>(tracks),position); return; }
             if (remoteMode && tracks.get(position).stableId.startsWith("online:")) { resolveAndPlayOnline(new ArrayList<>(tracks), position); return; }
             stopRadio();
