@@ -33,7 +33,7 @@ import static androidx.test.espresso.assertion.ViewAssertions.*;
 @androidx.media3.common.util.UnstableApi
 public class FeatureRuntimeTest {
     final Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
-    @org.junit.Before public void stopPreviousRadio(){main(()->context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_RADIO)));InstrumentationRegistry.getInstrumentation().waitForIdleSync();}
+    @org.junit.Before public void stopPreviousRadio(){main(()->context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO)));InstrumentationRegistry.getInstrumentation().waitForIdleSync();}
     static void main(Runnable action){InstrumentationRegistry.getInstrumentation().runOnMainSync(action);}
     static <T>T value(Supplier<T> read){AtomicReference<T> result=new AtomicReference<>();main(()->result.set(read.get()));return result.get();}
     static void await(String message,Supplier<Boolean> condition,long timeout)throws Exception {long until=System.currentTimeMillis()+timeout;while(System.currentTimeMillis()<until){if(condition.get())return;Thread.sleep(150);}fail(message);}
@@ -83,7 +83,7 @@ public class FeatureRuntimeTest {
             onView(withId(R.id.nowPlaying)).check(matches(withText("Test Song two")));
             main(()->{controller.seekToPreviousMediaItem();controller.pause();});
             assertEquals(Integer.valueOf(2),value(controller::getMediaItemCount));assertNull(value(controller::getPlayerError));
-            main(controller::release);context.stopService(new Intent(context,PlaybackService.class));Thread.sleep(1000);
+            main(controller::release);context.stopService(PlaybackService.command(context));Thread.sleep(1000);
             MediaController restored=connect();await("Saved queue was not restored",()->value(restored::getMediaItemCount)==2,15000);
             assertFalse(value(restored::getPlayWhenReady));assertEquals("fixture:one",value(()->restored.getMediaItemAt(0).mediaId));main(restored::release);
         }
@@ -190,7 +190,7 @@ public class FeatureRuntimeTest {
             MediaController controller=connect();Track seed=fixture("radio-seed"),manual=fixture("radio-manual");List<Track> candidates=new ArrayList<>();
             for(int i=0;i<14;i++)candidates.add(new Track("fixture:radio-"+i,seed.playbackUri,"Radio Song "+i,"Related Artist","Radio"));
             main(()->{controller.setRepeatMode(Player.REPEAT_MODE_OFF);controller.setMediaItem(seed.toMediaItem());controller.prepare();controller.play();});
-            context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_SET_RADIO).putExtra("radio_seed",JamClient.hostCatalog(Collections.singletonList(seed))).putExtra("radio_candidates",JamClient.hostCatalog(candidates)));
+            context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_SET_RADIO).putExtra("radio_seed",JamClient.hostCatalog(Collections.singletonList(seed))).putExtra("radio_candidates",JamClient.hostCatalog(candidates)));
             try{
                 await("Initial five recommendations missing",()->value(()->autoplayAhead(controller))==5,20000);
                 main(()->controller.addMediaItem(1,manual.toMediaItem()));
@@ -200,7 +200,7 @@ public class FeatureRuntimeTest {
                     assertEquals(seed.stableId,new org.json.JSONArray(context.getSharedPreferences("radio",0).getString("seed","[]")).getJSONObject(0).getString("id"));
                 }
                 assertNull(value(controller::getPlayerError));
-            }finally{context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_RADIO));main(()->{controller.pause();controller.release();});}
+            }finally{context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO));main(()->{controller.pause();controller.release();});}
         }
     }
     static int autoplayAhead(MediaController controller){int count=0;for(int i=controller.getCurrentMediaItemIndex()+1;i<controller.getMediaItemCount();i++)if(controller.getMediaItemAt(i).mediaId.startsWith("auto:"))count++;return count;}
@@ -248,10 +248,10 @@ public class FeatureRuntimeTest {
             List<Track> candidates=new ArrayList<>();candidates.add(recommendation);candidates.add(new Track("online:0:duplicate-upload",Uri.EMPTY,"Summer","Calvin Harris","Motion"));
             for(int n=0;n<4;n++)candidates.add(new Track("fixture:other-"+n,audio.playbackUri,"Other Song "+n,"Related Artist","Fixtures"));
             main(()->{controller.setMediaItem(audio.toMediaItem());controller.prepare();controller.play();});
-            context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_SET_RADIO).putExtra("radio_seed",JamClient.hostCatalog(Collections.singletonList(audio))).putExtra("radio_candidates",JamClient.hostCatalog(candidates)));
+            context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_SET_RADIO).putExtra("radio_seed",JamClient.hostCatalog(Collections.singletonList(audio))).putExtra("radio_candidates",JamClient.hostCatalog(candidates)));
             await("Autoplay did not fill five distinct downloaded-first songs",()->value(()->autoplayAhead(controller))==5,15000);
             assertTrue("Downloaded alternate upload was not queued",value(()->{for(int i=1;i<controller.getMediaItemCount();i++)if(("auto:"+stored.stableId).equals(controller.getMediaItemAt(i).mediaId))return "file".equals(controller.getMediaItemAt(i).localConfiguration.uri.getScheme());return false;}));
-            context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_RADIO));main(()->{controller.pause();controller.release();});
+            context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO));main(()->{controller.pause();controller.release();});
         }finally{DownloadStore.remove(context,stored.stableId);}
     }
     @Test public void x_livePromisesPromisesKeepsFixedGainAcrossSeek()throws Exception{
@@ -318,7 +318,7 @@ public class FeatureRuntimeTest {
             activity.onActivity(a->a.resolveAndPlayOnline(Collections.singletonList(selected),0));
             InstrumentationRegistry.getInstrumentation().waitForIdleSync();assertTrue(context.getSharedPreferences("radio",0).getString("seed","").contains(selected.stableId));
             await("Downloaded song did not play",()->value(controller::isPlaying),10000);main(()->{controller.pause();controller.release();});
-        }finally{context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_RADIO));DownloadStore.remove(context,selected.stableId);}
+        }finally{context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO));DownloadStore.remove(context,selected.stableId);}
     }
     @Test public void z_actualAndroidJamHostAndBrowserFriend()throws Exception{
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
@@ -326,7 +326,7 @@ public class FeatureRuntimeTest {
             main(()->{controller.setMediaItem(one.toMediaItem());controller.prepare();controller.play();});await("Host playback did not start",()->value(controller::isPlaying),20000);
             List<Track> catalog=Arrays.asList(one,two);JamClient.Room room=new JamClient().create(catalog);
             Files.write(new File(context.getFilesDir(),"runtime-jam-code.txt").toPath(),room.code.getBytes());
-            Intent start=new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_START_JAM).putExtra(PlaybackService.EXTRA_JAM_CODE,room.code).putExtra(PlaybackService.EXTRA_JAM_TOKEN,room.hostToken).putExtra(PlaybackService.EXTRA_JAM_CATALOG,JamClient.hostCatalog(catalog));context.startService(start);
+            Intent start=PlaybackService.command(context).setAction(PlaybackService.ACTION_START_JAM).putExtra(PlaybackService.EXTRA_JAM_CODE,room.code).putExtra(PlaybackService.EXTRA_JAM_TOKEN,room.hostToken).putExtra(PlaybackService.EXTRA_JAM_CATALOG,JamClient.hostCatalog(catalog));context.startService(start);
             android.util.Log.i("FeatureRuntimeTest","JAM_READY "+room.code);
             try{
                 boolean manual="true".equals(InstrumentationRegistry.getArguments().getString("manualJam"));
@@ -337,7 +337,7 @@ public class FeatureRuntimeTest {
                 if(!manual)guest(room.code,"control","{\"action\":\"toggle\",\"guest\":\"Automated Friend\"}");
                 await("Guest pause never reached Android player",()->!value(controller::getPlayWhenReady),120000);
                 assertNull(value(controller::getPlayerError));
-            }finally{new JamClient().close(room);context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_JAM));main(controller::release);}
+            }finally{new JamClient().close(room);context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_JAM));main(controller::release);}
         }
     }
     static void guest(String code,String action,String body)throws Exception{

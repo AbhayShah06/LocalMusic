@@ -203,7 +203,7 @@ public final class MainActivity extends Activity {
         if (controller != null) controller.removeListener(uiPlayerListener);
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
         controller = null; controllerFuture = null;
-        stopService(new Intent(this, PlaybackService.class));
+        stopService(PlaybackService.command(this));
         main.postDelayed(this::connect, 300);
     }
 
@@ -509,13 +509,13 @@ public final class MainActivity extends Activity {
     private void appendRadio(OnlineCatalogSource source, List<Track> sourceTracks, int position, List<Track> radio, int request) {
         main.post(() -> {
             if(controller==null||streamRequest.get()!=request||!getSharedPreferences("settings",MODE_PRIVATE).getBoolean("autoplay",true))return;
-            try{startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_SET_RADIO)
+            try{startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_SET_RADIO)
                 .putExtra("radio_seed",JamClient.hostCatalog(java.util.Collections.singletonList(sourceTracks.get(position).original())))
                 .putExtra("radio_candidates",JamClient.hostCatalog(radio)));}catch(Exception unavailable){status.setText("Autoplay couldn't start. Try playing the song again.");}
         });
     }
 
-    private void stopRadio(){startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_RADIO));}
+    private void stopRadio(){startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_STOP_RADIO));}
 
     private androidx.media3.common.MediaMetadata displayMetadata() {
         if (controller == null) return androidx.media3.common.MediaMetadata.EMPTY;
@@ -590,7 +590,7 @@ public final class MainActivity extends Activity {
                 int current=getSharedPreferences(PlaybackService.PREFS,MODE_PRIVATE).getBoolean("smart_shuffle",false)?2:controller.getShuffleModeEnabled()?1:0;
                 new AppDialogBuilder(this).setTitle("Playlist playback")
                         .setSingleChoiceItems(new String[]{"Play in order","Shuffle","Smart Shuffle (adds similar songs)"},current,(choice,which)->{
-                            startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_PLAYLIST_SHUFFLE).putExtra(PlaybackService.EXTRA_SHUFFLE_MODE,which));
+                            startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_PLAYLIST_SHUFFLE).putExtra(PlaybackService.EXTRA_SHUFFLE_MODE,which));
                             choice.dismiss();main.postDelayed(refresh,250);
                         }).show();
             }else{controller.setShuffleModeEnabled(!controller.getShuffleModeEnabled());refresh.run();}
@@ -705,7 +705,7 @@ public final class MainActivity extends Activity {
         int start=shuffle?new java.util.Random().nextInt(songs.size()):0;
         playPlaylistTracks(new ArrayList<>(songs),start);
         status.setText(shuffle?"Shuffling album":"Playing album");
-        if(shuffle)startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_PLAYLIST_SHUFFLE).putExtra(PlaybackService.EXTRA_SHUFFLE_MODE,1));
+        if(shuffle)startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_PLAYLIST_SHUFFLE).putExtra(PlaybackService.EXTRA_SHUFFLE_MODE,1));
     }
 
     private TextView albumAction(String text){TextView button=new TextView(this);button.setText(text);button.setTextColor(0xfff6f1e8);button.setTextSize(14);button.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);button.setGravity(android.view.Gravity.CENTER);button.setBackgroundResource(R.drawable.bg_search);return button;}
@@ -837,7 +837,7 @@ public final class MainActivity extends Activity {
         new AppDialogBuilder(this).setTitle("Recommendation mix")
                 .setItems(new String[]{"Balanced: known songs and new ones", "Familiar: songs you've finished first"},(dialog,which)->{
                     getSharedPreferences("settings",MODE_PRIVATE).edit().putString("radio_mode",which==1?"familiar":"balanced").apply();
-                    startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_REFRESH_RADIO));
+                    startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_REFRESH_RADIO));
                     Toast.makeText(this,which==1?"Familiar picks preferred":"Balanced mix selected",Toast.LENGTH_SHORT).show();
                 }).show();
     }
@@ -971,7 +971,7 @@ public final class MainActivity extends Activity {
         long now=android.os.SystemClock.elapsedRealtime();if(seed.stableId.equals(lastMixTapId)&&now-lastMixTapAt<900)return;lastMixTapId=seed.stableId;lastMixTapAt=now;
         playMixTracks(java.util.Collections.singletonList(seed),0);
         if(!Track.originalId(seed.stableId).startsWith("online:"))streamIo.execute(()->{
-            try{List<Track> matches=onlineSource().page(seed.artist+" "+seed.title,0,5);if(matches.isEmpty())return;Track online=matches.get(0);String serialized=JamClient.hostCatalog(java.util.Collections.singletonList(online));main.post(()->{Track playing=currentTrack();if(!isDestroyed()&&playing!=null&&Track.originalId(playing.stableId).equals(Track.originalId(seed.stableId)))startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_SET_RADIO).putExtra("radio_seed",serialized).putExtra("radio_candidates","[]"));});}catch(Exception unavailable){/* The local song keeps playing without discovery. */}
+            try{List<Track> matches=onlineSource().page(seed.artist+" "+seed.title,0,5);if(matches.isEmpty())return;Track online=matches.get(0);String serialized=JamClient.hostCatalog(java.util.Collections.singletonList(online));main.post(()->{Track playing=currentTrack();if(!isDestroyed()&&playing!=null&&Track.originalId(playing.stableId).equals(Track.originalId(seed.stableId)))startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_SET_RADIO).putExtra("radio_seed",serialized).putExtra("radio_candidates","[]"));});}catch(Exception unavailable){/* The local song keeps playing without discovery. */}
         });
     }
     private void showGenreMix(String genre){
@@ -1001,7 +1001,7 @@ public final class MainActivity extends Activity {
         try{
             streamRequest.incrementAndGet();
             PlaybackCollection.request(this,start,0);
-            startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_SET_RADIO)
+            startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_SET_RADIO)
                     .putExtra("radio_seed",JamClient.hostCatalog(java.util.Collections.singletonList(start.get(start.size()-1))))
                     .putExtra("radio_candidates",JamClient.hostCatalog(later))
                     .putExtra("radio_collection",true).putExtra("radio_genre",genre));
@@ -1079,20 +1079,20 @@ public final class MainActivity extends Activity {
     private void toggleAvoid(Track track){
         boolean avoided=BlacklistedStore.toggle(this,track);
         Toast.makeText(this,avoided?"This song and its versions will not play automatically":"This song can play automatically again",Toast.LENGTH_SHORT).show();
-        if(avoided){removeBlockedQueueEntries(track,true);startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_REFRESH_RADIO));}
+        if(avoided){removeBlockedQueueEntries(track,true);startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_REFRESH_RADIO));}
     }
 
     private void dislikeSong(Track track){
         DislikedStore.add(this,track);
         removeBlockedQueueEntries(track,true);
-        startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_REFRESH_RADIO));
+        startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_REFRESH_RADIO));
         Toast.makeText(this,"This song is out of recommendations for a day. The artist is unaffected.",Toast.LENGTH_SHORT).show();
     }
 
     private void toggleWrongUpload(Track track){
         boolean blocked=AvoidedStore.toggle(this,track);
         Toast.makeText(this,blocked?"Only this upload is blocked; other versions can play":"This upload can play automatically again",Toast.LENGTH_SHORT).show();
-        if(blocked){removeBlockedQueueEntries(track,false);startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_REFRESH_RADIO));}
+        if(blocked){removeBlockedQueueEntries(track,false);startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_REFRESH_RADIO));}
     }
 
     private void removeBlockedQueueEntries(Track blocked,boolean allVersions){
@@ -1227,7 +1227,7 @@ public final class MainActivity extends Activity {
                     if(isFinishing()||isDestroyed()){jamStarting.set(false);return;}
                     jamCatalog.clear();for(Track track:readyCatalog)jamCatalog.put(track.stableId,track);
                     seenJamEntries.clear();seenJamSearches.clear();seenJamControls.clear();lastJamPlayback="";activeJam=opened;
-                    Intent jam=new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_START_JAM)
+                    Intent jam=PlaybackService.command(this).setAction(PlaybackService.ACTION_START_JAM)
                             .putExtra(PlaybackService.EXTRA_JAM_CODE,opened.code).putExtra(PlaybackService.EXTRA_JAM_TOKEN,opened.hostToken).putExtra(PlaybackService.EXTRA_JAM_CATALOG,readyJson);
                     startService(jam);
                     jamStarting.set(false);status.setText(readyCatalog.size()+" SONGS READY FOR JAM");showJam(opened);
@@ -1281,12 +1281,12 @@ public final class MainActivity extends Activity {
     // PlaybackService is the only writer of playback snapshots. Activity-only
     // snapshots used to overwrite its full queue with an incomplete list.
     private void publishJamPlayback() {
-        if (activeJam != null) startService(new Intent(this, PlaybackService.class).setAction(PlaybackService.ACTION_PUBLISH_JAM));
+        if (activeJam != null) startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_PUBLISH_JAM));
     }
     private void endJam() {
         JamClient.Room room = activeJam; activeJam = null; jamTicker.removeCallbacksAndMessages(null);
         getSharedPreferences("active_jam",MODE_PRIVATE).edit().clear().apply();
-        startService(new Intent(this, PlaybackService.class).setAction(PlaybackService.ACTION_STOP_JAM));
+        startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_STOP_JAM));
         if (room != null) io.execute(() -> { try { new JamClient().close(room); } catch (Exception ignored) { } });
         Toast.makeText(this, "Jam ended", Toast.LENGTH_SHORT).show();
     }
@@ -1468,7 +1468,7 @@ public final class MainActivity extends Activity {
             downloadCollection(upcoming);
         });android.widget.LinearLayout.LayoutParams downloadParams=new android.widget.LinearLayout.LayoutParams(0,queueDp(46),1);downloadParams.rightMargin=queueDp(8);actions.addView(downloadAll,downloadParams);
         android.widget.Button refreshPicks=new android.widget.Button(this);refreshPicks.setText("Refresh picks");refreshPicks.setAllCaps(false);refreshPicks.setTextSize(13);refreshPicks.setTextColor(0xfff6f1e8);refreshPicks.setBackgroundResource(R.drawable.bg_search);refreshPicks.setContentDescription("Refresh automatic queue picks");refreshPicks.setOnClickListener(v->{
-            startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_REFRESH_RADIO));Toast.makeText(this,"Refreshing automatic picks",Toast.LENGTH_SHORT).show();
+            startService(PlaybackService.command(this).setAction(PlaybackService.ACTION_REFRESH_RADIO));Toast.makeText(this,"Refreshing automatic picks",Toast.LENGTH_SHORT).show();
         });actions.addView(refreshPicks,new android.widget.LinearLayout.LayoutParams(0,queueDp(46),1));android.widget.LinearLayout.LayoutParams actionParams=new android.widget.LinearLayout.LayoutParams(-1,-2);actionParams.topMargin=queueDp(10);actionParams.bottomMargin=queueDp(12);sheet.addView(actions,actionParams);
         android.widget.ScrollView scroll = new android.widget.ScrollView(this); android.widget.LinearLayout rows = new android.widget.LinearLayout(this); rows.setOrientation(android.widget.LinearLayout.VERTICAL); scroll.addView(rows); sheet.addView(scroll, new android.widget.LinearLayout.LayoutParams(-1,0,1));
         boolean[] dragging = {false},interacting={false},pendingRender={false};Runnable[] renderHolder={null};int[] selectionRevision={0};String[] shown={null};
@@ -1937,7 +1937,7 @@ public final class MainActivity extends Activity {
         String[] choices = {"Off", "15 minutes", "30 minutes", "45 minutes", "60 minutes"};
         long[] minutes = {0, 15, 30, 45, 60};
         new AppDialogBuilder(this).setTitle("Sleep timer").setItems(choices, (d, which) -> {
-            Intent timer = new Intent(this, PlaybackService.class).setAction(PlaybackService.ACTION_SET_SLEEP_TIMER)
+            Intent timer = PlaybackService.command(this).setAction(PlaybackService.ACTION_SET_SLEEP_TIMER)
                     .putExtra(PlaybackService.EXTRA_SLEEP_MINUTES, minutes[which]);
             startService(timer);
             Toast.makeText(this, minutes[which] == 0 ? "Sleep timer off" : "Playback will pause in " + minutes[which] + " minutes", Toast.LENGTH_SHORT).show();

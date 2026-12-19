@@ -61,12 +61,12 @@ public class PlaybackExperienceTest {
                 activity.onActivity(a->{try{java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("showSeedMix",Track.class,boolean.class);method.setAccessible(true);method.invoke(a,seed,false);method.invoke(a,seed,false);}catch(Exception failure){throw new AssertionError(failure);}});
                 FeatureRuntimeTest.await("Mix tap did not start playback",()->FeatureRuntimeTest.value(()->controller.isPlaying()&&controller.getCurrentMediaItem()!=null&&Track.originalId(controller.getCurrentMediaItem().mediaId).equals(seed.stableId)),10000);
                 onView(withContentDescription("Close mix")).check(doesNotExist());assertNull(FeatureRuntimeTest.value(controller::getPlayerError));
-            }finally{FeatureRuntimeTest.main(()->{controller.pause();controller.release();});context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_RADIO));}
+            }finally{FeatureRuntimeTest.main(()->{controller.pause();controller.release();});context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO));}
         }finally{DownloadStore.remove(context,seed.stableId);}
     }
     @Test public void e_nowPlayingMenuFollowsTheSongAndRepeatControlsPlayback()throws Exception{
         FeatureRuntimeTest helper=new FeatureRuntimeTest();Track first=helper.fixture("repeat-first"),second=helper.fixture("repeat-second");MediaController controller=helper.connect();
-        context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_RADIO));
+        context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO));
         FeatureRuntimeTest.main(()->{controller.setRepeatMode(androidx.media3.common.Player.REPEAT_MODE_OFF);controller.setShuffleModeEnabled(false);controller.setMediaItems(Arrays.asList(first.toMediaItem(),second.toMediaItem()));controller.prepare();controller.play();});
         FeatureRuntimeTest.await("Playback failed",()->FeatureRuntimeTest.value(controller::isPlaying),15000);
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
@@ -99,7 +99,7 @@ public class PlaybackExperienceTest {
         androidx.media3.common.MediaItem failed=StreamPlayback.item(context,unavailable).buildUpon()
                 .setMediaId("auto:"+unavailable.stableId).setCustomCacheKey(unavailable.stableId).build();
         MediaController controller=helper.connect();
-        context.startService(new Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_RADIO));
+        context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO));
         try{
             FeatureRuntimeTest.main(()->{controller.setRepeatMode(androidx.media3.common.Player.REPEAT_MODE_OFF);
                 controller.setShuffleModeEnabled(false);controller.setMediaItems(Arrays.asList(failed,next.toMediaItem()));controller.prepare();controller.play();});

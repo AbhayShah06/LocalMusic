@@ -64,7 +64,7 @@ public class PlaylistEditingTest {
                 FeatureRuntimeTest.await("Genre mix did not start with five songs",()->FeatureRuntimeTest.value(()->controller.getMediaItemCount())==5,12000);
                 assertEquals("fixture:genre-0",FeatureRuntimeTest.value(()->controller.getCurrentMediaItem().mediaId));
                 assertEquals("Rock",context.getSharedPreferences("radio",0).getString("genre",null));
-            }finally{FeatureRuntimeTest.main(()->{controller.pause();controller.release();context.startService(new android.content.Intent(context,PlaybackService.class).setAction(PlaybackService.ACTION_STOP_RADIO));});}
+            }finally{FeatureRuntimeTest.main(()->{controller.pause();controller.release();context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO));});}
         }finally{new java.io.File(file.playbackUri.getPath()).delete();}
     }
 }

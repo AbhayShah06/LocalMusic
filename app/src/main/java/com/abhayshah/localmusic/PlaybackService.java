@@ -84,6 +84,7 @@ public final class PlaybackService extends MediaSessionService {
     private volatile boolean jamRequestRunning;
     private volatile String lastRecoveryId = "";
     private int consecutivePlaybackFailures;
+    private volatile boolean restorePending;
     private MediaItem waitingForAutoplayReplacement;
     private final Runnable replacementTimeout = () -> {
         if (waitingForAutoplayReplacement == null || player == null) return;
@@ -235,7 +236,23 @@ public final class PlaybackService extends MediaSessionService {
         stateHandler.postDelayed(periodicSave, 15_000);
     }
 
+    private static final String ACTION_PREFIX = "com.abhayshah.localmusic.";
+    private static final String EXTRA_AUTH = "auth";
+    /** Intent for this service that carries a private token; other apps cannot send our custom actions. */
+    static android.content.Intent command(android.content.Context context) {
+        android.content.SharedPreferences store = context.getSharedPreferences("service_auth", 0);
+        String token = store.getString("token", "");
+        if (token.isEmpty()) { token = java.util.UUID.randomUUID().toString(); store.edit().putString("token", token).commit(); }
+        return new android.content.Intent(context, PlaybackService.class).putExtra(EXTRA_AUTH, token);
+    }
+    private boolean trusted(android.content.Intent intent) {
+        String action = intent.getAction();
+        if (action == null || !action.startsWith(ACTION_PREFIX)) return true; // media3 session and media-button intents
+        return getSharedPreferences("service_auth", 0).getString("token", "\u0000").equals(intent.getStringExtra(EXTRA_AUTH));
+    }
+
     @Override public int onStartCommand(android.content.Intent intent, int flags, int startId) {
+        if (intent != null && !trusted(intent)) { android.util.Log.w("PlaybackService", "Ignored untrusted command " + intent.getAction()); return super.onStartCommand(null, flags, startId); }
         if(intent!=null && PlaybackCollection.ACTION.equals(intent.getAction())){
             try{
                 List<MediaItem> collection=PlaybackCollection.items(this,intent.getStringExtra("tracks"));
@@ -326,14 +343,13 @@ public final class PlaybackService extends MediaSessionService {
     private void restoreQueue() {
         String saved = prefs.getString("queue", "");
         if (saved.isEmpty()) return;
-        if (!saved.isEmpty()) {
-            new Thread(() -> {
-                List<MediaItem> restored = buildRestoredItems(saved);
-                stateHandler.post(() -> applyRestoredItems(restored));
-            }, "remote-queue-restore").start();
-            return;
-        }
-        applyRestoredItems(buildRestoredItems(saved));
+        restorePending = true; // saveState must not overwrite the saved queue with an empty one meanwhile
+        new Thread(() -> {
+            List<MediaItem> restored;
+            try { restored = buildRestoredItems(saved); } catch (RuntimeException failure) { restored = new ArrayList<>(); }
+            List<MediaItem> ready = restored;
+            stateHandler.post(() -> applyRestoredItems(ready));
+        }, "remote-queue-restore").start();
     }
 
     private List<MediaItem> buildRestoredItems(String saved) {
@@ -371,9 +387,15 @@ public final class PlaybackService extends MediaSessionService {
     }
 
     private void applyRestoredItems(List<MediaItem> items) {
+        restorePending = false;
         if (!items.isEmpty() && player != null && player.getMediaItemCount() == 0) {
-            int index = Math.min(Math.max(0, prefs.getInt("index", 0)), items.size() - 1);
-            player.setMediaItems(items, index, Math.max(0, prefs.getLong("position", 0)));
+            // Find the song by id: skipped or deleted items shift positions, so the saved index alone can point at the wrong song.
+            String wanted = prefs.getString("current_id", "");
+            int found = -1;
+            for (int i = 0; i < items.size() && !wanted.isEmpty(); i++) if (wanted.equals(items.get(i).mediaId)) { found = i; break; }
+            int index = found >= 0 ? found : Math.min(Math.max(0, prefs.getInt("index", 0)), items.size() - 1);
+            long resumeAt = found >= 0 || wanted.isEmpty() ? Math.max(0, prefs.getLong("position", 0)) : 0;
+            player.setMediaItems(items, index, resumeAt);
             player.setShuffleModeEnabled(prefs.getBoolean("shuffle", false));
             player.setRepeatMode(prefs.getInt("repeat", Player.REPEAT_MODE_OFF));
             player.prepare();
@@ -392,17 +414,21 @@ public final class PlaybackService extends MediaSessionService {
     }
 
     private void saveState() {
-        if (player == null || prefs == null) return;
+        if (player == null || prefs == null || restorePending) return;
         JSONArray saved = new JSONArray();
-        int count = Math.min(player.getMediaItemCount(), 200);
-        for (int i = 0; i < count; i++) {
+        // Keep a 200-song window that contains the current song, so a longer queue loses far-away songs, not the one playing.
+        int total = player.getMediaItemCount(), current = player.getCurrentMediaItemIndex();
+        int start = total <= 200 ? 0 : Math.max(0, Math.min(current - 20, total - 200));
+        int count = Math.min(total - start, 200);
+        for (int i = start; i < start + count; i++) {
             MediaItem item = player.getMediaItemAt(i); JSONObject value = new JSONObject();
             try { value.put("id", item.mediaId); value.put("uri", item.mediaId.startsWith("b2:") || item.localConfiguration == null ? "" : item.localConfiguration.uri.toString());
                 if (item.mediaId.startsWith("jam:")) { int marker = item.mediaId.indexOf(":online:"); if (marker >= 0) value.put("sourceId", item.mediaId.substring(marker + 1)); }
                 value.put("title", String.valueOf(item.mediaMetadata.title)); value.put("artist", String.valueOf(item.mediaMetadata.artist)); value.put("album", String.valueOf(item.mediaMetadata.albumTitle));
                 value.put("artwork", item.mediaMetadata.artworkUri == null ? "" : item.mediaMetadata.artworkUri.toString()); saved.put(value); } catch (Exception ignored) { }
         }
-        prefs.edit().putString("queue", saved.toString()).putInt("index", Math.max(0, player.getCurrentMediaItemIndex()))
+        MediaItem now = player.getCurrentMediaItem();
+        prefs.edit().putString("queue", saved.toString()).putString("current_id", now == null ? "" : now.mediaId).putInt("index", Math.max(0, current - start))
                 .putLong("position", Math.max(0, player.getCurrentPosition())).putBoolean("shuffle", player.getShuffleModeEnabled())
                 .putInt("repeat", player.getRepeatMode()).apply();
     }

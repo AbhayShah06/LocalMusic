@@ -20,7 +20,7 @@ final class PlaybackCollection {
     static void request(Context context,List<Track> tracks,int position,boolean playlist){
         int start=windowStart(tracks.size(),position);
         List<Track> window=new ArrayList<>(tracks.subList(start,Math.min(tracks.size(),start+MAX_QUEUE)));
-        try{context.startService(new Intent(context,PlaybackService.class).setAction(ACTION).putExtra("tracks",JamClient.hostCatalog(window)).putExtra("position",position-start).putExtra("playlist",playlist));}
+        try{context.startService(PlaybackService.command(context).setAction(ACTION).putExtra("tracks",JamClient.hostCatalog(window)).putExtra("position",position-start).putExtra("playlist",playlist));}
         catch(Exception failure){throw new IllegalStateException("Could not open this collection",failure);}
     }
     static List<MediaItem> items(Context context,String json)throws JSONException{
