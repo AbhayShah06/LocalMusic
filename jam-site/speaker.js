@@ -70,7 +70,7 @@
     if (!snapshot.active) { stop(); status.textContent = "This Jam ended."; return; }
     if (!playback.audioUrl) {
       audio.pause();
-      status.textContent = playback.title ? "Waiting for a playable stream from the host. Downloads and phone files cannot play here yet." : "Waiting for the host to play a song.";
+      status.textContent = playback.title ? "Waiting for a playable stream from the host. The host is playing a file this page cannot play, or it is still uploading." : "Waiting for the host to play a song.";
       return;
     }
     if (activeUrl !== playback.audioUrl) {

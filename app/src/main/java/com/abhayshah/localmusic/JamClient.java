@@ -97,11 +97,14 @@ final class JamClient {
     String uploadAudio(Room room, String key, String sourceUrl, String type) throws Exception {
         HttpURLConnection source = (HttpURLConnection) new URL(sourceUrl).openConnection();
         source.setConnectTimeout(10_000); source.setReadTimeout(30_000); source.setRequestProperty("User-Agent", "LocalMusic/0.6");
+        try (InputStream in = source.getInputStream()) { return uploadAudio(room, key, in, type); } finally { source.disconnect(); }
+    }
+
+    /** Same, for a song stored on this phone (a download or a file from storage). */
+    String uploadAudio(Room room, String key, InputStream in, String type) throws Exception {
         ByteArrayOutputStream data = new ByteArrayOutputStream();
-        try (InputStream in = source.getInputStream()) {
-            byte[] buffer = new byte[16384]; int n;
-            while ((n = in.read(buffer)) > 0) { data.write(buffer, 0, n); if (data.size() > 14_000_000) throw new IllegalStateException("Song is too large to share"); }
-        } finally { source.disconnect(); }
+        byte[] buffer = new byte[16384]; int n;
+        while ((n = in.read(buffer)) > 0) { data.write(buffer, 0, n); if (data.size() > 14_000_000) throw new IllegalStateException("Song is too large to share"); }
         HttpURLConnection put = connection("/api/rooms/" + room.code + "/audio/" + key);
         put.setRequestMethod("PUT"); put.setDoOutput(true); put.setReadTimeout(60_000);
         put.setRequestProperty("Authorization", "Bearer " + room.hostToken); put.setRequestProperty("Content-Type", type);

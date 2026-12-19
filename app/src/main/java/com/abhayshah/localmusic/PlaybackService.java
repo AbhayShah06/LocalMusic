@@ -539,22 +539,19 @@ public final class PlaybackService extends MediaSessionService {
         String trackId = currentItem == null ? "" : Track.originalId(currentItem.mediaId);
         boolean speakerRequested = jamSpeakerRequested;
         // The next two online songs are copied to the Jam server ahead of time, so guests never wait at a song change.
-        List<String[]> nextSongs = new ArrayList<>();
+        List<MediaItem[]> nextSongs = new ArrayList<>();
         for (int i = absoluteIndex + 1; speakerRequested && i < Math.min(player.getMediaItemCount(), absoluteIndex + 3); i++) {
-            MediaItem media = player.getMediaItemAt(i); String id = Track.originalId(media.mediaId);
-            if (id.startsWith("online:")) nextSongs.add(new String[]{id, Track.clean(String.valueOf(media.mediaMetadata.title), "Unknown title"), Track.clean(String.valueOf(media.mediaMetadata.artist), "Unknown artist")});
+            nextSongs.add(new MediaItem[]{player.getMediaItemAt(i)});
         }
         jamIo.execute(() -> {
             try {
                 if (jamRoom != room || destroyed) return;
                 String audioUrl = "";
-                if (speakerRequested && trackId.startsWith("online:") && currentItem != null) {
-                    audioUrl = guestAudioUrl(room, trackId, title, artist, current.artworkUri);
-                }
+                if (speakerRequested && currentItem != null) audioUrl = guestAudioUrl(room, currentItem);
                 long freshPosition = playing ? position + Math.max(0, android.os.SystemClock.elapsedRealtime() - positionSampledAt) : position;
                 if (duration > 0 && duration != C.TIME_UNSET) freshPosition = Math.min(freshPosition, duration);
                 new JamClient().publishPlayback(room, title, artist, artwork, playing, queue, currentIndex, sequence, freshPosition, duration > 0 && duration != C.TIME_UNSET ? duration : 0, queueOffset, trackId, audioUrl);
-                for (String[] next : nextSongs) { if (jamRoom != room || destroyed) break; try { guestAudioUrl(room, next[0], next[1], next[2], null); } catch (Exception ignored) { } }
+                for (MediaItem[] next : nextSongs) { if (jamRoom != room || destroyed) break; try { guestAudioUrl(room, next[0]); } catch (Exception ignored) { } }
             } catch (Exception ignored) { }
             finally { stateHandler.post(() -> { jamPublishRunning.set(false); if (jamPublishPending && jamRoom != null && !destroyed) { jamPublishPending = false; publishJamPlayback(); } }); }
         });
@@ -566,7 +563,12 @@ public final class PlaybackService extends MediaSessionService {
      * Link a guest's browser can play. The song is copied to the Jam server once (a few MB), so it works on any network;
      * if the copy fails, the YouTube link is used as a fallback.
      */
-    private String guestAudioUrl(JamClient.Room room, String trackId, String title, String artist, Uri artwork) {
+    private String guestAudioUrl(JamClient.Room room, MediaItem item) {
+        String trackId = Track.originalId(item.mediaId);
+        androidx.media3.common.MediaMetadata meta = item.mediaMetadata;
+        String title = Track.clean(String.valueOf(meta.title), "Unknown title"), artist = Track.clean(String.valueOf(meta.artist), "Unknown artist");
+        boolean online = trackId.startsWith("online:");
+        Uri local = item.localConfiguration == null ? null : item.localConfiguration.uri;
         String key;
         try {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(trackId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -575,13 +577,35 @@ public final class PlaybackService extends MediaSessionService {
         } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
         String relayed = JamClient.API_BASE + "/api/rooms/" + room.code + "/audio/" + key;
         if (jamUploaded.contains(room.code + key)) return relayed;
-        String source = new OnlineCatalogSource().resolveGuestAudioUrl(new Track(trackId, Uri.EMPTY, title, artist, "", artwork));
+        if (!online) {
+            // A download or a file from this phone's storage: copy the file itself.
+            String mime = local == null ? null : localAudioType(local);
+            if (mime == null) return "";
+            try (java.io.InputStream in = getContentResolver().openInputStream(local)) {
+                if (in == null) return "";
+                new JamClient().uploadAudio(room, key, in, mime);
+                jamUploaded.add(room.code + key);
+                return relayed;
+            } catch (Exception failure) { return ""; }
+        }
+        String source = new OnlineCatalogSource().resolveGuestAudioUrl(new Track(trackId, Uri.EMPTY, title, artist, "", meta.artworkUri));
         try {
             String mime = Uri.parse(source).getQueryParameter("mime");
             new JamClient().uploadAudio(room, key, source, mime != null && mime.startsWith("audio/") ? mime : "audio/mp4");
             jamUploaded.add(room.code + key);
             return relayed;
         } catch (Exception failure) { return source; }
+    }
+
+    /** The audio type browsers can play for a stored file, or null when guests could not play it. */
+    private String localAudioType(Uri uri) {
+        String name = String.valueOf(uri.getLastPathSegment()).toLowerCase(java.util.Locale.ROOT), type = String.valueOf(getContentResolver().getType(uri)).toLowerCase(java.util.Locale.ROOT);
+        if (name.endsWith(".mp3") || type.contains("mpeg")) return "audio/mpeg";
+        if (name.endsWith(".m4a") || name.endsWith(".mp4") || type.contains("mp4") || type.contains("m4a")) return "audio/mp4";
+        if (name.endsWith(".aac") || type.contains("aac")) return "audio/aac";
+        if (name.endsWith(".ogg") || name.endsWith(".opus") || type.contains("ogg")) return "audio/ogg";
+        if (name.endsWith(".webm") || type.contains("webm")) return "audio/webm";
+        return null;
     }
 
     private void resumePlayer() {
