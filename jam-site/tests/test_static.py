@@ -13,7 +13,7 @@ spec.loader.exec_module(search)
 
 class StaticAssetsTest(unittest.TestCase):
     def test_speaker_assets_are_served_by_production_handler(self):
-        for path in ("/speaker.js", "/speaker-sync.js", "/speaker-test", "/speaker-test.css", "/speaker-test.js", "/sync-test.wav"):
+        for path in ("/speaker.js", "/speaker-sync.js", "/speaker-webaudio.js", "/speaker-test", "/speaker-test.css", "/speaker-test.js", "/sync-test.wav"):
             with self.subTest(path=path):
                 handler = search.handler.__new__(search.handler)
                 handler.wfile = io.BytesIO()
