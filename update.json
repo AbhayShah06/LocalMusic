@@ -1,7 +1,7 @@
-{
-  "versionCode": 51,
-  "versionName": "0.12.34",
-  "notes": "Playlist shuffle stays within the playlist. Choose Smart Shuffle to mix in related songs.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.34/LocalMusic-0.12.34.apk",
-  "sha256": "61D229F818A8DB5BF4E4CA09080FFC995C736BEF4C358640346B8DF4162B4EE9"
+﻿{
+    "versionCode":  52,
+    "versionName":  "0.12.35",
+    "notes":  "Jam guests play in sync from an exact start time. Uploads to the Jam retry when a song fails. Plainer Jam wording.",
+    "apkUrl":  "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.35/LocalMusic-0.12.35.apk",
+    "sha256":  "775CA2B7D9AB632FCD1AF6317D55709E3DFD5FBE3017AE297C8965B5473D07AF"
 }
