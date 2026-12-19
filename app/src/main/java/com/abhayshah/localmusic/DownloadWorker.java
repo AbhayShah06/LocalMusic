@@ -57,7 +57,8 @@ public final class DownloadWorker extends Worker {
             org.json.JSONObject existing=DownloadTasks.get(context,source.stableId);
             if(existing!=null&&"cancelled".equals(existing.optString("state"))){temporary.delete();new File(temporary.getPath()+".httpmeta").delete();return Result.failure();}
             String error=failure.getMessage()==null?"Connection unavailable":failure.getMessage();
-            String normalized=error.toLowerCase(java.util.Locale.ROOT);
+            StringBuilder causes=new StringBuilder(error);for(Throwable cause=failure.getCause();cause!=null;cause=cause.getCause())if(cause.getMessage()!=null)causes.append(' ').append(cause.getMessage());
+            String normalized=causes.toString().toLowerCase(java.util.Locale.ROOT);
             boolean invalid=normalized.contains("no playable audio")||normalized.contains("instead of audio")||normalized.contains("empty file");
             boolean permanent=error.contains("512 MB")||error.contains("Not enough free storage")||invalid&&getRunAttemptCount()>=3;
             if(permanent){temporary.delete();new File(temporary.getPath()+".httpmeta").delete();}

@@ -363,7 +363,7 @@ final class OnlineCatalogSource implements CatalogSource {
     static String identity(String title) {
         return title.toLowerCase(java.util.Locale.ROOT)
                 .replaceAll("\\([^)]*\\)|\\[[^]]*]", " ")
-                .replaceAll("(?i)official|music video|video|audio|lyrics?|english translation|translation|full version|hd|4k|with|and", " ")
+                .replaceAll("(?i)\\b(?:official|music video|video|audio|lyrics?|english translation|translation|full version|hd|4k|with|and)\\b", " ")
                 .replaceAll("[^\\p{L}\\p{N}]+", " ").trim().replaceAll("\\s+", " ");
     }
 

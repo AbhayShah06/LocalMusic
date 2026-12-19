@@ -103,7 +103,7 @@ final class LyricsClient {
     }
 
     static String cleanTitle(String value) {
-        return value.replaceAll("\\([^)]*\\)|\\[[^]]*]", " ").replaceAll("(?i)official|music video|video|audio|lyrics?|english translation|translation|full version|hd|4k|with|and", " ").replaceAll("\\s+", " ").trim();
+        return value.replaceAll("\\([^)]*\\)|\\[[^]]*]", " ").replaceAll("(?i)\\b(?:official|music video|video|audio|lyrics?|english translation|translation|full version|hd|4k|with|and)\\b", " ").replaceAll("\\s+", " ").trim();
     }
 
     private static String fetch(String url) {

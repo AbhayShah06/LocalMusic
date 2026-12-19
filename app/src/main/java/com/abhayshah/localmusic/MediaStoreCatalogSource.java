@@ -30,8 +30,8 @@ final class MediaStoreCatalogSource implements CatalogSource {
         String[] selectionArgs = null;
         String term = query == null ? "" : query.trim();
         if (!term.isEmpty()) {
-            selection += " AND (" + MediaStore.Audio.Media.TITLE + " LIKE ? OR " + MediaStore.Audio.Media.ARTIST + " LIKE ? OR " + MediaStore.Audio.Media.ALBUM + " LIKE ? )";
-            String pattern = "%" + term.replace("%", "\\%").replace("_", "\\_") + "%";
+            selection += " AND (" + MediaStore.Audio.Media.TITLE + " LIKE ? ESCAPE '\\' OR " + MediaStore.Audio.Media.ARTIST + " LIKE ? ESCAPE '\\' OR " + MediaStore.Audio.Media.ALBUM + " LIKE ? ESCAPE '\\' )";
+            String pattern = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
             selectionArgs = new String[]{pattern, pattern, pattern};
         }
         args.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection);
