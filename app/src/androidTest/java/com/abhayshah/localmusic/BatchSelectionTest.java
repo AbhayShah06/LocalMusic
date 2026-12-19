@@ -29,9 +29,9 @@ public class BatchSelectionTest {
                 FeatureRuntimeTest.await("Queue was not ready",()->FeatureRuntimeTest.value(controller::getMediaItemCount)==3,10000);
                 activity.onActivity(a->AudioExperienceTest.invoke(a,"showQueue"));
                 onView(withText("Queue")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));
-                onView(withContentDescription("Queue song "+second.title)).inRoot(FeatureRuntimeTest.focusedDialog()).perform(longClick());
+                onView(withContentDescription("Queue song "+second.title)).inRoot(FeatureRuntimeTest.focusedDialog()).perform(longClick());android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+150);
                 onView(withContentDescription("Queue song "+third.title)).inRoot(FeatureRuntimeTest.focusedDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo(),click());
-                onView(withText("2 selected")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));
+                FeatureRuntimeTest.await("Two songs were not selected",()->FeatureRuntimeTest.value(()->{for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews())if(AudioExperienceTest.textPrefix(root,"2 selected"))return true;return false;}),5000);onView(withText("2 selected")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));
                 onView(withContentDescription("Selected queue actions")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
                 onView(withText("Remove selected from queue")).perform(click());
                 FeatureRuntimeTest.await("Batch removal missed a song",()->FeatureRuntimeTest.value(controller::getMediaItemCount)==1,5000);
