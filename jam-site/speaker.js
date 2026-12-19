@@ -79,6 +79,7 @@
       initialSeek = true;
       lastSeek = 0;
       audio.src = activeUrl;
+      audio.load();
       if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: playback.title || "Jam", artist: playback.artist || "LocalMusic", artwork: playback.artwork ? [{ src: playback.artwork }] : [] });
     }
     if (failedUrl === activeUrl) return;
