@@ -25,3 +25,14 @@ near(sync.correction(2, 2.1, 4, false, 20000, 0).rate, 1 + Math.sqrt(.1) * .1);
 assert.deepEqual(sync.correction(2, 2.07, 4, false, 20000, 0), { seek: false, rate: 1 });
 assert.equal(sync.correction(2, 2.9, 4, false, 20000, 0, false).rate <= 1.05, true);
 
+
+// Scheduled playback math
+assert.equal(sync.expectedSeconds({ playing: true, positionMs: 10000, positionUpdatedAt: 5000 }, 5500), 10.5);
+assert.equal(sync.expectedSeconds({ playing: false, positionMs: 10000, positionUpdatedAt: 5000 }, 9000), 10);
+assert.equal(sync.expectedSeconds({ playing: true, positionMs: 10000, positionUpdatedAt: 6000 }, 5000), 10);
+assert.deepEqual(sync.realign(10, 10.03, 5000, 0, 0), { restart: false, strikes: 0 });
+assert.deepEqual(sync.realign(10, 10.2, 5000, 0, 0), { restart: false, strikes: 1 });
+assert.deepEqual(sync.realign(10, 10.2, 5000, 0, 1), { restart: true, strikes: 0 });
+assert.deepEqual(sync.realign(10, 10.2, 1000, 0, 1), { restart: false, strikes: 1 });
+assert.deepEqual(sync.realign(10, 10.04, 5000, 0, 1), { restart: false, strikes: 0 });
+console.log("Scheduled playback math passed");

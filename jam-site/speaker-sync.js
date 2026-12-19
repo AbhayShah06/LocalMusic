@@ -29,7 +29,20 @@
     const nudge = Math.min(.05, Math.sqrt(size) * .1);
     return { seek: false, rate: error > 0 ? 1 - nudge : 1 + nudge };
   };
-  const api = { sample, phase, drift, rate, correction };
+  // Where the host is, in seconds, at a given server time.
+  const expectedSeconds = (playback, serverNowMs) => {
+    const base = Number(playback.positionMs || 0);
+    const since = playback.playing ? Math.max(0, serverNowMs - Number(playback.positionUpdatedAt || serverNowMs)) : 0;
+    return Math.max(0, (base + since) / 1000);
+  };
+  // Scheduled playback re-aligns only when the gap stays above 50 ms on two checks in a row,
+  // and never twice within 1.5 s. Every re-alignment is a small audible cut, so single odd readings are ignored.
+  const realign = (heard, expected, now, lastRestart, strikes) => {
+    if (Math.abs(heard - expected) <= .05) return { restart: false, strikes: 0 };
+    if (now - lastRestart < 1500) return { restart: false, strikes };
+    return strikes >= 1 ? { restart: true, strikes: 0 } : { restart: false, strikes: strikes + 1 };
+  };
+  const api = { sample, phase, drift, rate, correction, expectedSeconds, realign };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LocalMusicSpeakerSync = api;
 })(globalThis);

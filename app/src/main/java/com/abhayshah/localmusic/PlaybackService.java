@@ -195,7 +195,7 @@ public final class PlaybackService extends MediaSessionService {
             bufferingForDownloads = player.getPlayWhenReady() && player.getPlaybackState() == Player.STATE_BUFFERING;
             stateHandler.removeCallbacks(debouncedSave);
             stateHandler.postDelayed(debouncedSave, 750);
-            if (jamRoom != null) stateHandler.postDelayed(PlaybackService.this::publishJamPlayback, 120);
+            if (jamRoom != null) { stateHandler.removeCallbacks(jamPublishSoon); stateHandler.postDelayed(jamPublishSoon, 120); }
             scheduleUpcomingPreloads();
             if(autoplayQueue!=null){
                 if(events.contains(Player.EVENT_TIMELINE_CHANGED))autoplayQueue.followManualQueueTail();
@@ -566,7 +566,9 @@ public final class PlaybackService extends MediaSessionService {
         });
     }
 
-    private final java.util.Set<String> jamUploaded = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // Oldest first. The Jam server keeps only its newest few songs, so forget the same ones here and re-share them if played again.
+    private final java.util.Set<String> jamUploaded = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
+    private final Runnable jamPublishSoon = this::publishJamPlayback;
 
     /**
      * Link a guest's browser can play. The song is copied to the Jam server once (a few MB), so it works on any network;
@@ -607,14 +609,38 @@ public final class PlaybackService extends MediaSessionService {
                         new JamClient().uploadAudio(room, finalKey, in, mime);
                     }
                 } else {
-                    String source = new OnlineCatalogSource().resolveGuestAudioUrl(new Track(songId, Uri.EMPTY, title, artist, "", artwork));
-                    try {
-                        String mime = Uri.parse(source).getQueryParameter("mime");
-                        new JamClient().uploadAudio(room, finalKey, source, mime != null && mime.startsWith("audio/") ? mime : "audio/mp4");
-                    } catch (Exception failure) { jamFallback.put(id, source); return; }
+                    // A stream link can fail halfway (it expires, or a piece is refused). Ask for a fresh link and try again.
+                    String source = "";
+                    Exception last = null;
+                    for (int attempt = 0; attempt < 3; attempt++) {
+                        try {
+                            source = new OnlineCatalogSource().resolveGuestAudioUrl(new Track(songId, Uri.EMPTY, title, artist, "", artwork));
+                            String mime = Uri.parse(source).getQueryParameter("mime");
+                            new JamClient().uploadAudio(room, finalKey, source, mime != null && mime.startsWith("audio/") ? mime : "audio/mp4");
+                            last = null; break;
+                        } catch (Exception failure) {
+                            last = failure;
+                            android.util.Log.w("LocalMusicJam", "Sharing " + title + " failed (attempt " + (attempt + 1) + "): " + failure);
+                            try { Thread.sleep(2000L * (attempt + 1)); } catch (InterruptedException stop) { Thread.currentThread().interrupt(); return; }
+                        }
+                    }
+                    if (last != null) {
+                        jamFallback.put(id, source);
+                        // Try again soon instead of sticking with a link guests on other networks cannot play.
+                        stateHandler.postDelayed(() -> { jamFallback.remove(id); if (jamRoom == room && !destroyed) publishJamPlayback(); }, 8_000);
+                        return;
+                    }
                 }
-                jamUploaded.add(id);
-            } catch (Exception failure) { jamFallback.put(id, ""); }
+                synchronized (jamUploaded) {
+                    jamUploaded.add(id);
+                    java.util.Iterator<String> oldest = jamUploaded.iterator();
+                    while (jamUploaded.size() > 5 && oldest.hasNext()) { oldest.next(); oldest.remove(); }
+                }
+            } catch (Exception failure) {
+                android.util.Log.w("LocalMusicJam", "Sharing " + title + " failed: " + failure);
+                jamFallback.put(id, "");
+                stateHandler.postDelayed(() -> { jamFallback.remove(id); if (jamRoom == room && !destroyed) publishJamPlayback(); }, 15_000);
+            }
             finally {
                 jamUploading.remove(id);
                 stateHandler.post(() -> { if (jamRoom == room && !destroyed) publishJamPlayback(); });
