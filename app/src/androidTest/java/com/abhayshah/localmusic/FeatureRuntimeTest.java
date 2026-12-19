@@ -33,6 +33,7 @@ import static androidx.test.espresso.assertion.ViewAssertions.*;
 @androidx.media3.common.util.UnstableApi
 public class FeatureRuntimeTest {
     final Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+    @org.junit.Before public void allowNotifications(){if(android.os.Build.VERSION.SDK_INT>=33)InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);}
     @org.junit.Before public void stopPreviousRadio(){main(()->context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO)));InstrumentationRegistry.getInstrumentation().waitForIdleSync();}
     static void main(Runnable action){InstrumentationRegistry.getInstrumentation().runOnMainSync(action);}
     static <T>T value(Supplier<T> read){AtomicReference<T> result=new AtomicReference<>();main(()->result.set(read.get()));return result.get();}
@@ -101,7 +102,7 @@ public class FeatureRuntimeTest {
             onView(withId(R.id.forYou)).perform(click());onView(withText("Recently played")).check(matches(isDisplayed()));onView(withId(R.id.songs)).perform(click());
             onView(withId(R.id.playlists)).perform(click());onView(withText("Import")).perform(click());
             onView(withText("Import playlist")).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
-            onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Track normalization");onView(withText(org.hamcrest.Matchers.startsWith("Import playlists"))).perform(scrollTo()).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
+            onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Volume leveling");onView(withText(org.hamcrest.Matchers.startsWith("Import playlists"))).perform(scrollTo()).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
         }
     }
     @Test public void d_liveCatalogueSearchResolveAndAudioBytes()throws Exception{
@@ -172,7 +173,7 @@ public class FeatureRuntimeTest {
     }
     @Test public void h_feedbackAndNotificationActionsDoNotTrapNavigation()throws Exception{
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
-            onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Track normalization");
+            onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Volume leveling");
             new AudioExperienceTest().settingsAction("Contact developer");AudioExperienceTest.waitPanel("Copy email address");android.os.SystemClock.sleep(320);onView(withText("Copy email address")).perform(click());
             assertEquals(FeedbackDraft.EMAIL,value(()->context.getSystemService(android.content.ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString()));
             onView(withText("Settings")).check(doesNotExist());onView(withId(R.id.forYou)).perform(click());onView(withText("Recently played")).check(matches(isDisplayed()));
@@ -214,8 +215,8 @@ public class FeatureRuntimeTest {
             for(int n=0;n<6;n++){int index=n;assertEquals(songs.get(n).stableId,value(()->controller.getMediaItemAt(index).mediaId));}
             assertFalse(value(controller::getShuffleModeEnabled));assertEquals(Integer.valueOf(Player.REPEAT_MODE_OFF),value(controller::getRepeatMode));
             activity.onActivity(a->a.previewPersonalMix("Collection Mix",songs));android.os.SystemClock.sleep(320);onView(withText("Select")).inRoot(focusedDialog()).perform(click());
-            for(int index:new int[]{1,3,4})onView(withContentDescription("Select Collection Song "+index)).inRoot(focusedDialog()).perform(click());
-            onView(withText("Add 3")).inRoot(focusedDialog()).perform(click());onView(withText("+ New playlist")).inRoot(focusedDialog()).perform(click());onView(isAssignableFrom(android.widget.EditText.class)).inRoot(focusedDialog()).perform(typeText(name),androidx.test.espresso.action.ViewActions.closeSoftKeyboard());onView(withText("Add")).inRoot(focusedDialog()).perform(click());
+            for(int index:new int[]{1,3,4}){android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);onView(withContentDescription("Select Collection Song "+index)).inRoot(focusedDialog()).perform(click());}
+            android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);onView(withText("Add 3")).inRoot(focusedDialog()).perform(click());android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);onView(withText("+ New playlist")).inRoot(focusedDialog()).perform(click());android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);onView(isAssignableFrom(android.widget.EditText.class)).inRoot(focusedDialog()).perform(typeText(name),androidx.test.espresso.action.ViewActions.closeSoftKeyboard());android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);onView(withText("Add")).inRoot(focusedDialog()).perform(click());await("Playlist was not saved",()->context.getSharedPreferences("library",0).getString("playlist_order:"+name,"[]").length()>2,5000);
             org.json.JSONArray saved=new org.json.JSONArray(context.getSharedPreferences("library",0).getString("playlist_order:"+name,"[]"));assertEquals(3,saved.length());
             for(int n=0;n<3;n++)assertEquals(songs.get(new int[]{1,3,4}[n]).stableId,new org.json.JSONObject(saved.getString(n)).getString("id"));
             onView(withText("Play")).inRoot(focusedDialog()).perform(click());await("Selected songs did not become exact queue",()->value(()->controller.getMediaItemCount()==3&&controller.getCurrentMediaItem().mediaId.equals(songs.get(1).stableId)),10000);
@@ -287,7 +288,7 @@ public class FeatureRuntimeTest {
             onView(withContentDescription("GitHub update available")).check(matches(isDisplayed()));
             onView(withText("Update now")).check(matches(isDisplayed()));onView(withText("Later")).perform(click());
             onView(withContentDescription("GitHub update available")).check(doesNotExist());
-            onView(withId(R.id.songs)).perform(click());onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Track normalization");
+            onView(withId(R.id.songs)).perform(click());onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Volume leveling");
             onView(withText(org.hamcrest.Matchers.startsWith("Check for updates"))).perform(scrollTo()).check(matches(isDisplayed()));
         }
     }

@@ -79,14 +79,15 @@
       initialSeek = true;
       lastSeek = 0;
       audio.src = activeUrl;
-      audio.load();
       if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: playback.title || "Jam", artist: playback.artist || "LocalMusic", artwork: playback.artwork ? [{ src: playback.artwork }] : [] });
     }
     if (failedUrl === activeUrl) return;
     if (audio.readyState < 1) { status.textContent = "Buffering this song…"; return; }
     const target = expected(playback);
-    if (Number.isFinite(audio.duration)) {
-      const bounded = Math.min(Math.max(0, audio.duration - .2), target);
+    {
+      // Streamed MP4 can report no length (0, NaN or Infinity) on iPhone. Still follow the host in that case.
+      const known = Number.isFinite(audio.duration) && audio.duration > 0;
+      const bounded = known ? Math.min(Math.max(0, audio.duration - .2), target) : target;
       if (initialSeek) {
         audio.currentTime = bounded;
         initialSeek = false;
@@ -94,7 +95,7 @@
       } else {
         const plan = sync.correction(audio.currentTime, bounded, audio.readyState, audio.seeking, Date.now(), lastSeek, targetInBuffer(bounded));
         if (plan.seek) { audio.currentTime = bounded; lastSeek = Date.now(); }
-        else audio.playbackRate = plan.rate;
+        else if (Math.abs(audio.playbackRate - plan.rate) > .001) audio.playbackRate = plan.rate;
       }
     }
     if (!playback.playing) { audio.pause(); status.textContent = "Paused by the host"; return; }

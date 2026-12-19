@@ -23,9 +23,10 @@
     const size = Math.abs(error);
     // Seek only for a big gap (1 s if already buffered, 2 s otherwise), at most once per 3 s.
     if (size > (targetBuffered ? 1 : 2) && now - lastSeek > 3000) return { seek: true, rate: 1 };
-    if (size < .04) return { seek: false, rate: 1 };
-    // Ease back toward the host: the bigger the gap, the harder the nudge, within 10%.
-    const nudge = Math.min(.1, Math.sqrt(size) * .15);
+    // Every rate change is audible on iPhone, so small gaps (under 80 ms) are left alone.
+    if (size < .08) return { seek: false, rate: 1 };
+    // Ease back toward the host: the bigger the gap, the harder the nudge, within 5%.
+    const nudge = Math.min(.05, Math.sqrt(size) * .1);
     return { seek: false, rate: error > 0 ? 1 - nudge : 1 + nudge };
   };
   const api = { sample, phase, drift, rate, correction };

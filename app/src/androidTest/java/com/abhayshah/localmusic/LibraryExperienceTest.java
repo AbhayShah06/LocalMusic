@@ -54,7 +54,7 @@ public class LibraryExperienceTest {
                 onView(withClassName(org.hamcrest.Matchers.equalTo(android.widget.EditText.class.getName()))).inRoot(focusedDialog()).perform(replaceText("Track Name,Artist Name(s)\n"+one.title+","+one.artist+"\n"+two.title+","+two.artist));
                 String previous=context.getSharedPreferences("library",0).getString("last_playlist","");button("Import");await("Playlist was not saved",()->!context.getSharedPreferences("library",0).getString("last_playlist","").equals(previous),15000);
                 String name=context.getSharedPreferences("library",0).getString("last_playlist","");assertEquals(2,context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).size());
-                onView(withText(org.hamcrest.Matchers.startsWith("2 songs from"))).inRoot(focusedDialog()).check(matches(isDisplayed()));button("Done");
+                onView(withText(org.hamcrest.Matchers.startsWith("Added 2 songs from"))).inRoot(focusedDialog()).check(matches(isDisplayed()));button("Done");
                 context.getSharedPreferences("library",0).edit().remove("playlist:"+name).remove("playlist_order:"+name).remove("last_playlist").apply();
             }finally{scenario.onActivity(AppDialogBuilder::dismissAll);}
         }

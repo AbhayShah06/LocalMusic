@@ -24,12 +24,14 @@ public class PlaylistEditingTest {
         try{java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("saveTrackToPlaylist",String.class,Track.class);method.setAccessible(true);method.invoke(activity,playlist,track);}
         catch(Exception error){throw new AssertionError(error);}
     }
+    static void awaitTrue(String message,java.util.function.Supplier<Boolean> condition){try{FeatureRuntimeTest.await(message,condition,5000);}catch(Exception e){throw new AssertionError(message,e);}}
     @Test public void playlistRowCanBeRemovedFromSetAndOrder(){
         String name="QA Remove "+System.nanoTime();Track song=track("fixture:remove","Rather Be","Clean Bandit");
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{save(activity,name,song);activity.previewPersonalMix(name,new ArrayList<>(Collections.singletonList(song)));});
             onView(withContentDescription("More options for Rather Be")).inRoot(focusedDialog()).perform(click());
-            onView(withText("Remove from playlist")).inRoot(focusedDialog()).perform(click());
+            android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);onView(withText("Remove from playlist")).inRoot(focusedDialog()).perform(click());
+            awaitTrue("Song was not removed",()->context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).isEmpty());
             assertTrue(context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).isEmpty());
             assertEquals("[]",context.getSharedPreferences("library",0).getString("playlist_order:"+name,""));
         }finally{context.getSharedPreferences("library",0).edit().remove("playlist:"+name).remove("playlist_order:"+name).apply();}
@@ -40,12 +42,13 @@ public class PlaylistEditingTest {
             scenario.onActivity(activity->save(activity,name,drake));
             scenario.onActivity(activity->save(activity,name,ross));
             onView(withText("Similar song in playlist")).inRoot(focusedDialog()).check(matches(isDisplayed()));
-            onView(withText("No")).inRoot(focusedDialog()).perform(click());
+            onView(withText("Skip")).inRoot(focusedDialog()).perform(click());
             assertEquals(1,context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).size());
             // The app deliberately ignores a rapid tap at the same screen position in a new dialog.
             android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);
             scenario.onActivity(activity->save(activity,name,ross));
-            onView(withText("Add anyway")).inRoot(focusedDialog()).perform(click());
+            android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);onView(withText("Add anyway")).inRoot(focusedDialog()).perform(click());
+            awaitTrue("Similar song was not added",()->context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).size()==2);
             assertEquals(2,context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).size());
             scenario.onActivity(activity->save(activity,name,ross));
             assertEquals(2,context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).size());

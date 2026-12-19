@@ -23,6 +23,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.*;
 @RunWith(AndroidJUnit4.class)
 @androidx.media3.common.util.UnstableApi
 public class AudioExperienceTest {
+    @org.junit.Before public void allowNotifications(){if(android.os.Build.VERSION.SDK_INT>=33)InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);}
     final Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
     static Player.Events events(int event){return new Player.Events(new FlagSet.Builder().add(event).build());}
     static Tracks tracks(String gain){
@@ -59,25 +60,25 @@ public class AudioExperienceTest {
     }
     static boolean textPrefix(android.view.View view,String text){if(!view.isShown())return false;if(view instanceof android.widget.TextView&&((android.widget.TextView)view).getText().toString().startsWith(text))return true;if(view instanceof android.view.ViewGroup){android.view.ViewGroup group=(android.view.ViewGroup)view;for(int i=0;i<group.getChildCount();i++)if(textPrefix(group.getChildAt(i),text))return true;}return false;}
     static void waitPanel(String prefix)throws Exception{FeatureRuntimeTest.await("Panel did not focus: "+prefix,()->FeatureRuntimeTest.value(()->{for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews())if(root.hasWindowFocus()&&textPrefix(root,prefix))return true;return false;}),5000);}
-    void settings()throws Exception{onView(withId(R.id.more)).perform(click());onView(withText("Settings")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());waitPanel("Track normalization");}
+    void settings()throws Exception{onView(withId(R.id.more)).perform(click());onView(withText("Settings")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());waitPanel("Volume leveling");}
     void settingsAction(String title){onView(withText(org.hamcrest.Matchers.startsWith(title+"\n"))).inRoot(FeatureRuntimeTest.focusedDialog()).perform(scrollTo());android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+20);onView(withText(org.hamcrest.Matchers.startsWith(title+"\n"))).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());}
     @Test public void c_equalizerPresetsResetAndPersistenceActuallyWork()throws Exception{
         SharedPreferences prefs=context.getSharedPreferences("settings",Context.MODE_PRIVATE);
         boolean previous=prefs.getBoolean("eq_enabled",false);int[] bands=PlaybackEqualizer.levels(prefs);
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
             settings();settingsAction("Equalizer");onView(withText("Presets")).check(matches(isDisplayed()));
-            onView(withText("Presets")).perform(click());onView(withText("Bass")).perform(click());assertEquals(4,prefs.getInt("eq_band_0",0));
+            onView(withText("Presets")).perform(click());android.os.SystemClock.sleep(450);onView(withText("Bass")).perform(click());assertEquals(4,prefs.getInt("eq_band_0",0));
             onView(withContentDescription("Enable equalizer")).perform(click());
             onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());settings();settingsAction("Equalizer");assertEquals(4,prefs.getInt("eq_band_0",0));
             onView(withText("Reset")).perform(click());assertFalse(prefs.getBoolean("eq_enabled",true));assertArrayEquals(new int[5],PlaybackEqualizer.levels(prefs));
-            onView(withText("Presets")).perform(click());onView(withText("Vocal")).perform(click());assertEquals(3,prefs.getInt("eq_band_3",0));onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
+            onView(withText("Presets")).perform(click());android.os.SystemClock.sleep(450);onView(withText("Vocal")).perform(click());FeatureRuntimeTest.await("Vocal preset was not applied",()->prefs.getInt("eq_band_3",0)==3,5000);assertEquals(3,prefs.getInt("eq_band_3",0));onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
         }finally{SharedPreferences.Editor restore=prefs.edit().putBoolean("eq_enabled",previous);for(int i=0;i<5;i++)restore.putInt("eq_band_"+i,bands[i]);restore.commit();}
     }
     @Test public void d_settingsButtonsRevealTheirDestinations()throws Exception{
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
             settings();settingsAction("Music source");onView(withText("Music source")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
             settings();settingsAction("Import playlists");onView(withText("Import playlist")).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
-            settings();settingsAction("Contact developer");onView(withText("Copy email address")).perform(click());
+            settings();settingsAction("Contact developer");waitPanel("Copy email address");android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+20);onView(withText("Copy email address")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());FeatureRuntimeTest.await("Contact dialog stayed open",()->FeatureRuntimeTest.value(()->{for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews())if(textPrefix(root,"Copy email address"))return false;return true;}),5000);
             settings();settingsAction("Download activity");onView(withText("Offline library")).perform(click());onView(withText("Settings")).check(doesNotExist());
             settings();settingsAction("Offline downloads");onView(withText("Settings")).check(doesNotExist());
             settings();settingsAction("Clear temporary cache");onView(withText("Settings")).check(doesNotExist());
@@ -167,7 +168,7 @@ public class AudioExperienceTest {
                 activity.onActivity(a->{invoke(a,"showNowPlaying");invoke(a,"showNowPlaying");invoke(a,"showQueue");invoke(a,"showQueue");});
                 onView(withContentDescription("Close queue")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));onView(withContentDescription("Close queue")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());FeatureRuntimeTest.awaitDismissed("Close queue");
                 onView(withId(R.id.closeNowPlaying)).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));onView(withId(R.id.closeNowPlaying)).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());onView(withId(R.id.closeNowPlaying)).check(doesNotExist());
-                activity.onActivity(a->{invoke(a,"showSettings");invoke(a,"showSettings");});waitPanel("Track normalization");android.os.SystemClock.sleep(320);onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());onView(withText("Settings")).check(doesNotExist());
+                activity.onActivity(a->{invoke(a,"showSettings");invoke(a,"showSettings");});waitPanel("Volume leveling");android.os.SystemClock.sleep(320);onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());onView(withText("Settings")).check(doesNotExist());
                 activity.onActivity(a->{invoke(a,"openEqualizer");invoke(a,"openEqualizer");});waitPanel("Presets");android.os.SystemClock.sleep(320);onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());onView(withText("Presets")).check(doesNotExist());
                 onView(withId(R.id.playPause)).perform(click());FeatureRuntimeTest.await("Pause button stopped responding",()->!FeatureRuntimeTest.value(controller::isPlaying),5000);onView(withId(R.id.playPause)).perform(click());FeatureRuntimeTest.await("Play button stopped responding",()->FeatureRuntimeTest.value(controller::isPlaying),5000);
                 assertEquals(1,(int)FeatureRuntimeTest.value(controller::getMediaItemCount));assertNull(FeatureRuntimeTest.value(controller::getPlayerError));

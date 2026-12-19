@@ -1063,15 +1063,16 @@ public final class MainActivity extends Activity {
 
     private void showCollectionTrackActions(Track track) {
         String download=downloadActionLabel(track);
-        new AppDialogBuilder(this).setTitle(track.title).setItems(new String[]{"Play now","Play next","Add to queue",download,"Add to playlist","Open artist","Start song mix","Not in the mood for this",BlacklistedStore.contains(this,track)?"Allow this song":"Avoid this song",AvoidedStore.contains(this,track)?"Allow this upload":"Wrong audio/video"},(dialog,index)->{
+        new AppDialogBuilder(this).setTitle(track.title).setItems(new String[]{"Play now",FavoriteStore.contains(this,track)?"Remove favorite":"Add to favorites","Play next","Add to queue",download,"Add to playlist","Open artist","Start song mix","Not in the mood for this",BlacklistedStore.contains(this,track)?"Allow this song":"Avoid this song",AvoidedStore.contains(this,track)?"Allow this upload":"Wrong audio/video"},(dialog,index)->{
             if(index==0)playMixTracks(java.util.Collections.singletonList(track),0);
-            else if(index==1||index==2){if(track.stableId.startsWith("online:"))enqueueOnline(track,index==1);else if(controller!=null)controller.addMediaItem(index==1?Math.min(controller.getCurrentMediaItemIndex()+1,controller.getMediaItemCount()):manualQueueEnd(),track.toMediaItem());}
-            else if(index==3){if(download.equals("Remove download"))confirmRemoveDownload(track);else if(download.equals("Download activity"))showDownloadActivity();else requestDownload(track);}
-            else if(index==4)addTrackToPlaylist(track);
-            else if(index==5)showArtistPage(track.artist);
-            else if(index==6)showSeedMix(track,false);
-            else if(index==7)dislikeSong(track);
-            else if(index==8)toggleAvoid(track);
+            else if(index==1)toggleTrackFavorite(track);
+            else if(index==2||index==3){if(track.stableId.startsWith("online:"))enqueueOnline(track,index==2);else if(controller!=null)controller.addMediaItem(index==2?Math.min(controller.getCurrentMediaItemIndex()+1,controller.getMediaItemCount()):manualQueueEnd(),track.toMediaItem());}
+            else if(index==4){if(download.equals("Remove download"))confirmRemoveDownload(track);else if(download.equals("Download activity"))showDownloadActivity();else requestDownload(track);}
+            else if(index==5)addTrackToPlaylist(track);
+            else if(index==6)showArtistPage(track.artist);
+            else if(index==7)showSeedMix(track,false);
+            else if(index==8)dislikeSong(track);
+            else if(index==9)toggleAvoid(track);
             else toggleWrongUpload(track);
         }).show();
     }
@@ -1400,7 +1401,7 @@ public final class MainActivity extends Activity {
         boolean online = track.stableId.startsWith("online:");
         String avoid=BlacklistedStore.contains(this,track)?"Allow this song":"Avoid this song";
         String wrong=AvoidedStore.contains(this,track)?"Allow this upload":"Wrong audio/video";
-        String[] actions = online ? new String[]{"Play now", "Play next", "Add to queue", downloadActionLabel(track), "Add to playlist", "Open artist", FavoriteStore.contains(this,track) ? "Remove favorite" : "Add to favorites", "Start song mix","Not in the mood for this",avoid,wrong} : new String[]{"Play now", "Play next", "Add to queue", downloadActionLabel(track), FavoriteStore.contains(this,track) ? "Remove favorite" : "Add to favorites", "Add to playlist", "Start song mix","Not in the mood for this",avoid,wrong};
+        String[] actions = online ? new String[]{"Play now", FavoriteStore.contains(this,track) ? "Remove favorite" : "Add to favorites", "Play next", "Add to queue", downloadActionLabel(track), "Add to playlist", "Open artist", "Start song mix","Not in the mood for this",avoid,wrong} : new String[]{"Play now", FavoriteStore.contains(this,track) ? "Remove favorite" : "Add to favorites", "Play next", "Add to queue", downloadActionLabel(track), "Add to playlist", "Start song mix","Not in the mood for this",avoid,wrong};
         new AppDialogBuilder(this).setTitle(track.title).setItems(actions, (d, which) -> {
             String action = actions[which];
             if (action.equals("Wrong audio/video")||action.equals("Allow this upload")){toggleWrongUpload(track);return;}

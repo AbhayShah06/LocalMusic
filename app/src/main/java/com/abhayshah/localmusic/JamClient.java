@@ -95,9 +95,29 @@ final class JamClient {
     }
     /** Copies a song from a stream link to the Jam server so guests on any network can download it. Returns the guest URL. */
     String uploadAudio(Room room, String key, String sourceUrl, String type) throws Exception {
-        HttpURLConnection source = (HttpURLConnection) new URL(sourceUrl).openConnection();
-        source.setConnectTimeout(10_000); source.setReadTimeout(30_000); source.setRequestProperty("User-Agent", "LocalMusic/0.6");
-        try (InputStream in = source.getInputStream()) { return uploadAudio(room, key, in, type); } finally { source.disconnect(); }
+        // YouTube links reject big range requests (403), but accept ~512 KB pieces like a real player sends. Fetch in pieces.
+        ByteArrayOutputStream whole = new ByteArrayOutputStream();
+        long total = -1, start = 0; final int piece = 512 * 1024;
+        while (total < 0 || start < total) {
+            HttpURLConnection source = (HttpURLConnection) new URL(sourceUrl).openConnection();
+            source.setConnectTimeout(10_000); source.setReadTimeout(30_000); source.setRequestProperty("User-Agent", "LocalMusic/0.6");
+            source.setRequestProperty("Range", "bytes=" + start + "-" + (start + piece - 1));
+            try {
+                int code = source.getResponseCode();
+                if (code != 206 && code != 200) throw new IllegalStateException("Song download failed (" + code + ")");
+                String range = source.getHeaderField("Content-Range");
+                if (code == 200) total = 0; // server ignored the range and sent everything
+                else if (range != null && range.contains("/")) total = Long.parseLong(range.substring(range.indexOf('/') + 1).trim());
+                else throw new IllegalStateException("Song download has no length");
+                try (InputStream in = source.getInputStream()) {
+                    byte[] buffer = new byte[16384]; int n;
+                    while ((n = in.read(buffer)) > 0) { whole.write(buffer, 0, n); if (whole.size() > 14_000_000) throw new IllegalStateException("Song is too large to share"); }
+                }
+                if (code == 200) break;
+                start = whole.size();
+            } finally { source.disconnect(); }
+        }
+        return uploadAudio(room, key, new java.io.ByteArrayInputStream(whole.toByteArray()), type);
     }
 
     /** Same, for a song stored on this phone (a download or a file from storage). */
