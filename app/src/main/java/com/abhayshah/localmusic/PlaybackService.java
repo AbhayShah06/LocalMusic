@@ -538,20 +538,50 @@ public final class PlaybackService extends MediaSessionService {
         lastJamPositionPublish = android.os.SystemClock.elapsedRealtime();
         String trackId = currentItem == null ? "" : Track.originalId(currentItem.mediaId);
         boolean speakerRequested = jamSpeakerRequested;
+        // The next two online songs are copied to the Jam server ahead of time, so guests never wait at a song change.
+        List<String[]> nextSongs = new ArrayList<>();
+        for (int i = absoluteIndex + 1; speakerRequested && i < Math.min(player.getMediaItemCount(), absoluteIndex + 3); i++) {
+            MediaItem media = player.getMediaItemAt(i); String id = Track.originalId(media.mediaId);
+            if (id.startsWith("online:")) nextSongs.add(new String[]{id, Track.clean(String.valueOf(media.mediaMetadata.title), "Unknown title"), Track.clean(String.valueOf(media.mediaMetadata.artist), "Unknown artist")});
+        }
         jamIo.execute(() -> {
             try {
                 if (jamRoom != room || destroyed) return;
                 String audioUrl = "";
                 if (speakerRequested && trackId.startsWith("online:") && currentItem != null) {
-                    // Guests get an AAC/MP4 stream: it plays in every browser, unlike the Opus/WebM the host itself uses.
-                    audioUrl = new OnlineCatalogSource().resolveGuestAudioUrl(new Track(trackId, Uri.EMPTY, title, artist, "", current.artworkUri));
+                    audioUrl = guestAudioUrl(room, trackId, title, artist, current.artworkUri);
                 }
                 long freshPosition = playing ? position + Math.max(0, android.os.SystemClock.elapsedRealtime() - positionSampledAt) : position;
                 if (duration > 0 && duration != C.TIME_UNSET) freshPosition = Math.min(freshPosition, duration);
                 new JamClient().publishPlayback(room, title, artist, artwork, playing, queue, currentIndex, sequence, freshPosition, duration > 0 && duration != C.TIME_UNSET ? duration : 0, queueOffset, trackId, audioUrl);
+                for (String[] next : nextSongs) { if (jamRoom != room || destroyed) break; try { guestAudioUrl(room, next[0], next[1], next[2], null); } catch (Exception ignored) { } }
             } catch (Exception ignored) { }
             finally { stateHandler.post(() -> { jamPublishRunning.set(false); if (jamPublishPending && jamRoom != null && !destroyed) { jamPublishPending = false; publishJamPlayback(); } }); }
         });
+    }
+
+    private final java.util.Set<String> jamUploaded = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Link a guest's browser can play. The song is copied to the Jam server once (a few MB), so it works on any network;
+     * if the copy fails, the YouTube link is used as a fallback.
+     */
+    private String guestAudioUrl(JamClient.Room room, String trackId, String title, String artist, Uri artwork) {
+        String key;
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(trackId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(); for (int i = 0; i < 16; i++) hex.append(String.format(java.util.Locale.ROOT, "%02x", digest[i]));
+            key = hex.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        String relayed = JamClient.API_BASE + "/api/rooms/" + room.code + "/audio/" + key;
+        if (jamUploaded.contains(room.code + key)) return relayed;
+        String source = new OnlineCatalogSource().resolveGuestAudioUrl(new Track(trackId, Uri.EMPTY, title, artist, "", artwork));
+        try {
+            String mime = Uri.parse(source).getQueryParameter("mime");
+            new JamClient().uploadAudio(room, key, source, mime != null && mime.startsWith("audio/") ? mime : "audio/mp4");
+            jamUploaded.add(room.code + key);
+            return relayed;
+        } catch (Exception failure) { return source; }
     }
 
     private void resumePlayer() {

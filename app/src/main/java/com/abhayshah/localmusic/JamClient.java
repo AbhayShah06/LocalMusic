@@ -93,6 +93,23 @@ final class JamClient {
         try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         return read(c);
     }
+    /** Copies a song from a stream link to the Jam server so guests on any network can download it. Returns the guest URL. */
+    String uploadAudio(Room room, String key, String sourceUrl, String type) throws Exception {
+        HttpURLConnection source = (HttpURLConnection) new URL(sourceUrl).openConnection();
+        source.setConnectTimeout(10_000); source.setReadTimeout(30_000); source.setRequestProperty("User-Agent", "LocalMusic/0.6");
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        try (InputStream in = source.getInputStream()) {
+            byte[] buffer = new byte[16384]; int n;
+            while ((n = in.read(buffer)) > 0) { data.write(buffer, 0, n); if (data.size() > 14_000_000) throw new IllegalStateException("Song is too large to share"); }
+        } finally { source.disconnect(); }
+        HttpURLConnection put = connection("/api/rooms/" + room.code + "/audio/" + key);
+        put.setRequestMethod("PUT"); put.setDoOutput(true); put.setReadTimeout(60_000);
+        put.setRequestProperty("Authorization", "Bearer " + room.hostToken); put.setRequestProperty("Content-Type", type);
+        put.setFixedLengthStreamingMode(data.size());
+        try (OutputStream out = put.getOutputStream()) { data.writeTo(out); }
+        read(put);
+        return API_BASE + "/api/rooms/" + room.code + "/audio/" + key;
+    }
     private static HttpURLConnection connection(String path) throws Exception {
         if (API_BASE.contains("REPLACE_ME")) throw new IllegalStateException("Jam service is not deployed");
         HttpURLConnection c = (HttpURLConnection)new URL(API_BASE + path).openConnection();

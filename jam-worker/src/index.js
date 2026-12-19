@@ -107,6 +107,9 @@ export class JamRoom extends DurableObject {
     if (url.pathname === "/search" && request.method === "POST") return this.search(request);
     const results = url.pathname.match(/^\/search\/([a-f0-9-]{36})\/results$/);
     if (results && request.method === "POST") return this.searchResults(request, results[1]);
+    const audio = url.pathname.match(/^\/audio\/([A-Za-z0-9_-]{8,64})$/);
+    if (audio && request.method === "PUT") return this.putAudio(request, audio[1]);
+    if (audio && (request.method === "GET" || request.method === "HEAD")) return this.getAudio(request, audio[1]);
     if (url.pathname === "/close" && request.method === "POST") return this.close(request);
     if (url.pathname === "/events" && request.headers.get("upgrade") === "websocket") return this.connect();
     return json({ error: "Not found" }, 404);
@@ -261,12 +264,65 @@ export class JamRoom extends DurableObject {
     return json({ ok: true, count: additions.length, revision: room.revision });
   }
 
+  // Songs for guest phones: the host uploads a few MB per track, guests download it from here.
+  // That works on any network, unlike the YouTube link, which is tied to the host's address.
+  async putAudio(request, key) {
+    const room = await this.ctx.storage.get("room");
+    if (!room) return json({ error: "Jam not found" }, 404);
+    if (!authorized(request, room.hostToken)) return json({ error: "Host access required" }, 401);
+    if (!room.active) return json({ error: "This Jam is closed" }, 410);
+    const type = /^audio\/(mp4|webm|mpeg|ogg|aac)$/.test(request.headers.get("content-type") || "") ? request.headers.get("content-type") : "audio/mp4";
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (!bytes.length || bytes.length > 14_000_000) return json({ error: "Song is empty or too large" }, 413);
+    const CHUNK = 1_000_000, chunks = Math.ceil(bytes.length / CHUNK);
+    for (let i = 0; i < chunks; i++) await this.ctx.storage.put(`audio:${key}:${i}`, bytes.slice(i * CHUNK, (i + 1) * CHUNK));
+    await this.ctx.storage.put(`audiometa:${key}`, { size: bytes.length, type, chunks, at: Date.now() });
+    let keys = (await this.ctx.storage.get("audioKeys")) || [];
+    keys = keys.filter(value => value !== key); keys.push(key);
+    while (keys.length > 6) await this.dropAudio(keys.shift());
+    await this.ctx.storage.put("audioKeys", keys);
+    return json({ ok: true, size: bytes.length });
+  }
+
+  async dropAudio(key) {
+    const meta = await this.ctx.storage.get(`audiometa:${key}`);
+    if (meta) for (let i = 0; i < meta.chunks; i++) await this.ctx.storage.delete(`audio:${key}:${i}`);
+    await this.ctx.storage.delete(`audiometa:${key}`);
+  }
+
+  async getAudio(request, key) {
+    const meta = await this.ctx.storage.get(`audiometa:${key}`);
+    if (!meta) return json({ error: "Song not ready" }, 404);
+    let start = 0, end = meta.size - 1, partial = false;
+    const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") || "");
+    if (range && (range[1] || range[2])) {
+      if (range[1]) { start = Number(range[1]); if (range[2]) end = Math.min(end, Number(range[2])); }
+      else { start = Math.max(0, meta.size - Number(range[2])); }
+      if (start > end || start >= meta.size) return new Response(null, { status: 416, headers: { "content-range": `bytes */${meta.size}` } });
+      partial = true;
+    }
+    const headers = { "content-type": meta.type, "accept-ranges": "bytes", "content-length": String(end - start + 1), "cache-control": "private, max-age=3600" };
+    if (partial) headers["content-range"] = `bytes ${start}-${end}/${meta.size}`;
+    if (request.method === "HEAD") return new Response(null, { status: partial ? 206 : 200, headers });
+    const CHUNK = 1_000_000, out = new Uint8Array(end - start + 1);
+    for (let i = Math.floor(start / CHUNK); i <= Math.floor(end / CHUNK); i++) {
+      const part = await this.ctx.storage.get(`audio:${key}:${i}`);
+      if (!part) return json({ error: "Song not ready" }, 404);
+      const from = Math.max(start, i * CHUNK), to = Math.min(end, i * CHUNK + part.length - 1);
+      out.set(part.subarray(from - i * CHUNK, to - i * CHUNK + 1), from - start);
+    }
+    return new Response(out, { status: partial ? 206 : 200, headers });
+  }
+
+  async clearAudio() { for (const key of (await this.ctx.storage.get("audioKeys")) || []) await this.dropAudio(key); await this.ctx.storage.delete("audioKeys"); }
+
   async close(request) {
     const room = await this.ctx.storage.get("room");
     if (!room) return json({ error: "Jam not found" }, 404);
     if (!authorized(request, room.hostToken)) return json({ error: "Host access required" }, 401);
     room.active = false; room.updatedAt = Date.now(); room.revision += 1;
     await this.ctx.storage.put("room", room); this.broadcast(room);
+    await this.clearAudio();
     return json({ ok: true });
   }
 
@@ -279,7 +335,7 @@ export class JamRoom extends DurableObject {
 
   async webSocketMessage() { }
   async webSocketClose(ws) { ws.close(1000, "Jam closed"); }
-  async alarm() { const room = await this.ctx.storage.get("room"); if (room) { room.active = false; await this.ctx.storage.put("room", room); this.broadcast(room); } }
+  async alarm() { const room = await this.ctx.storage.get("room"); if (room) { room.active = false; await this.ctx.storage.put("room", room); this.broadcast(room); await this.clearAudio(); } }
   broadcast(room) { const message = JSON.stringify({ type: "state", room: publicRoom(room, false) }); for (const ws of this.ctx.getWebSockets()) try { ws.send(message); } catch { } }
 }
 
@@ -301,6 +357,7 @@ function safeAudio(value) {
   if (text.length > 3000) return "";
   try {
     const url = new URL(text);
+    if (url.protocol === "https:" && url.hostname.endsWith(".workers.dev") && /^\/api\/rooms\/[A-Z0-9]{6}\/audio\/[A-Za-z0-9_-]{8,64}$/.test(url.pathname)) return text;
     return url.protocol === "https:" && (url.hostname === "googlevideo.com" || url.hostname.endsWith(".googlevideo.com") || url.hostname === "sndcdn.com" || url.hostname.endsWith(".sndcdn.com")) ? text : "";
   } catch { return ""; }
 }
