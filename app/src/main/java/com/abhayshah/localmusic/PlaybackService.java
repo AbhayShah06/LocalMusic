@@ -97,6 +97,7 @@ public final class PlaybackService extends MediaSessionService {
     // greater than the one the Worker last saw before it restarted.
     private final java.util.concurrent.atomic.AtomicLong jamPlaybackSequence =
             new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
+    private boolean jamControlsSeeded;
     private final java.util.concurrent.atomic.AtomicBoolean jamPublishRunning = new java.util.concurrent.atomic.AtomicBoolean();
     private boolean jamPublishPending;
     private long lastJamPositionPublish;
@@ -124,7 +125,10 @@ public final class PlaybackService extends MediaSessionService {
                             publishJamPlayback();
                         }
                         for (JamClient.Entry entry : state.entries) if (jamEntries.add(entry.id)) addJamTrack(entry);
-                        for (JamClient.Control control : state.controls) if (jamControls.add(control.id)) applyJamControl(control);
+                        // Starting a Jam can reuse a live room that still lists old button presses (play song 1, skip, seek).
+                        // The first poll marks those as already handled, so only new presses move the queue.
+                        boolean replay = !jamControlsSeeded; jamControlsSeeded = true;
+                        for (JamClient.Control control : state.controls) if (jamControls.add(control.id) && !replay) applyJamControl(control);
                         for (JamClient.Search search : state.searches) if (search.pending && jamSearches.add(search.id)) jamIo.execute(() -> {
                             try { List<Track> found = new OnlineCatalogSource().page(search.query, 0, 35); for (Track track : found) jamCatalog.put(track.stableId, track); if (jamRoom == room) new JamClient().publish(room, search.id, found); }
                             catch (Exception error) { jamSearches.remove(search.id); }
@@ -297,7 +301,7 @@ public final class PlaybackService extends MediaSessionService {
                 publishJamPlayback();
                 return super.onStartCommand(intent, flags, startId);
             }
-            jamEntries.clear(); jamControls.clear();
+            jamEntries.clear(); jamControls.clear(); jamControlsSeeded = false;
             jamRequesters.clear();
             jamEntryOrder.clear(); jamResolved.clear(); jamCommitCursor = 0;
             jamCatalog.clear(); jamSearches.clear();
