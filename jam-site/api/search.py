@@ -220,6 +220,15 @@ def normalized(value):
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
+def squashed(value):
+    """Spaces removed, so the query "that power" equals the title "#thatPOWER"."""
+    return normalized(value).replace(" ", "")
+
+
+def same_title(title, wanted):
+    return bool(wanted) and (title == wanted or (len(wanted) >= 4 and squashed(title) == squashed(wanted)))
+
+
 def song_title(value, artists=""):
     text = str(value or "")
     parts = re.split(r"\s[-–—]\s", text, maxsplit=1)
@@ -240,7 +249,7 @@ def view_count(value):
 def best_anchor(query, videos):
     wanted = normalized(query)
     exact = [item for item in videos if item.get("videoType") == "MUSIC_VIDEO_TYPE_OMV"
-             and song_title(item.get("title"), " ".join(a.get("name", "") for a in item.get("artists", []))) == wanted]
+             and same_title(song_title(item.get("title"), " ".join(a.get("name", "") for a in item.get("artists", []))), wanted)]
     return max(exact, key=lambda item: view_count(item.get("views")), default=None)
 
 
@@ -254,7 +263,10 @@ def search_score(query, item):
     sequence = difflib.SequenceMatcher(None, wanted, title).ratio()
     wanted_tokens, candidate_tokens = set(wanted.split()), set(candidate.split())
     overlap = len(wanted_tokens & candidate_tokens) / max(1, len(wanted_tokens))
-    title_match = 1.3 if title == wanted else 0.45 if title.startswith(wanted + " ") else 0
+    exact = same_title(title, wanted)
+    if exact:
+        overlap = 1
+    title_match = 1.3 if exact else 0.45 if title.startswith(wanted + " ") else 0
     artist_match = 0.4 if normalized(artists) and normalized(artists) in wanted else 0
     popularity = min(0.18, len(str(int(view_count(item.get("views"))))) * 0.025) if item.get("views") else 0
     top = 0.25 if item.get("category") == "Top result" else 0
