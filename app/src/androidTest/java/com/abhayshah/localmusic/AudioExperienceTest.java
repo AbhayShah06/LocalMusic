@@ -66,11 +66,11 @@ public class AudioExperienceTest {
         boolean previous=prefs.getBoolean("eq_enabled",false);int[] bands=PlaybackEqualizer.levels(prefs);
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
             settings();settingsAction("Equalizer");onView(withText("Presets")).check(matches(isDisplayed()));
-            onView(withText("Presets")).perform(click());onView(withText("Bass")).perform(click());assertEquals(4,prefs.getInt("eq_band_0",0));
+            onView(withText("Presets")).perform(click());android.os.SystemClock.sleep(450);onView(withText("Bass")).perform(click());assertEquals(4,prefs.getInt("eq_band_0",0));
             onView(withContentDescription("Enable equalizer")).perform(click());
             onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());settings();settingsAction("Equalizer");assertEquals(4,prefs.getInt("eq_band_0",0));
             onView(withText("Reset")).perform(click());assertFalse(prefs.getBoolean("eq_enabled",true));assertArrayEquals(new int[5],PlaybackEqualizer.levels(prefs));
-            onView(withText("Presets")).perform(click());onView(withText("Vocal")).perform(click());FeatureRuntimeTest.await("Vocal preset was not applied",()->prefs.getInt("eq_band_3",0)==3,5000);assertEquals(3,prefs.getInt("eq_band_3",0));onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
+            onView(withText("Presets")).perform(click());android.os.SystemClock.sleep(450);onView(withText("Vocal")).perform(click());FeatureRuntimeTest.await("Vocal preset was not applied",()->prefs.getInt("eq_band_3",0)==3,5000);assertEquals(3,prefs.getInt("eq_band_3",0));onView(withText("Done")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
         }finally{SharedPreferences.Editor restore=prefs.edit().putBoolean("eq_enabled",previous);for(int i=0;i<5;i++)restore.putInt("eq_band_"+i,bands[i]);restore.commit();}
     }
     @Test public void d_settingsButtonsRevealTheirDestinations()throws Exception{
