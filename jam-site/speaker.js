@@ -17,7 +17,7 @@
       const lock = await navigator.wakeLock.request("screen");
       if (!enabled) { await lock.release(); return; }
       wakeLock = lock;
-      wakeStatus.textContent = "Screen stays awake while this speaker is on. Lower brightness to save battery.";
+      wakeStatus.textContent = "Screen stays awake while the speaker is on.";
       lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; });
     } catch { wakeStatus.textContent = "Screen wake was blocked. Set Auto-Lock manually if sound stops."; }
   }
@@ -70,7 +70,7 @@
     if (!snapshot.active) { stop(); status.textContent = "This Jam ended."; return; }
     if (!playback.audioUrl) {
       audio.pause();
-      status.textContent = playback.title ? "Waiting for a playable stream from the host. The host is playing a file this page cannot play, or it is still uploading." : "Waiting for the host to play a song.";
+      status.textContent = playback.title ? "This song isn't ready yet. The host is still sending it, or it can't be played here." : "Waiting for the host to play a song.";
       return;
     }
     // Songs on the Jam server are played through Web Audio, started at an exact moment on the synced clock.
@@ -81,7 +81,7 @@
       const mode = engine.follow(playback, () => Date.now() + offset);
       if (mode === "locked") { needsGesture = true; button.textContent = "Tap to allow sound"; status.textContent = "Your browser needs a tap to start audio."; }
       else {
-        status.textContent = mode === "loading" ? "Downloading this song…" : mode === "paused" ? "Paused by the host" : "Playing with the Jam. Keep this page open for the best sync.";
+        status.textContent = mode === "loading" ? "Downloading this song…" : mode === "paused" ? "Paused by the host" : "Playing in sync. Keep this page open.";
         if (needsGesture) { needsGesture = false; button.textContent = "Stop speaker"; }
       }
       return;
@@ -115,7 +115,7 @@
     if (!playback.playing) { audio.pause(); status.textContent = "Paused by the host"; return; }
     if (audio.paused && !needsGesture && !playPending) {
       playPending = true;
-      try { await audio.play(); status.textContent = "Playing with the Jam. Keep this page open for the best sync."; }
+      try { await audio.play(); status.textContent = "Playing in sync. Keep this page open."; }
       catch { needsGesture = true; button.textContent = "Tap to allow sound"; status.textContent = "Your browser needs another tap to start audio."; }
       finally { playPending = false; }
     }
@@ -171,7 +171,7 @@
     status.textContent = `This stream could not play on this phone${code ? ` (error ${code})` : ""}. Try the next song.`;
   }
   audio.addEventListener("waiting", () => { if (enabled) status.textContent = "Buffering…"; });
-  audio.addEventListener("playing", () => { if (enabled) { status.textContent = "Playing with the Jam"; follow(); } });
+  audio.addEventListener("playing", () => { if (enabled) { status.textContent = "Playing in sync"; follow(); } });
   audio.addEventListener("canplay", follow);
   audio.addEventListener("loadedmetadata", follow);
   window.addEventListener("jam-state", event => { room = event.detail.room; snapshot = event.detail.data; follow(); });
