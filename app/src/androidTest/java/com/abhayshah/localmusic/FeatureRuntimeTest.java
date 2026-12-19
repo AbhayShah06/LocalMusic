@@ -101,7 +101,7 @@ public class FeatureRuntimeTest {
             onView(withId(R.id.forYou)).perform(click());onView(withText("Recently played")).check(matches(isDisplayed()));onView(withId(R.id.songs)).perform(click());
             onView(withId(R.id.playlists)).perform(click());onView(withText("Import")).perform(click());
             onView(withText("Import playlist")).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
-            onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Track normalization");onView(withText(org.hamcrest.Matchers.startsWith("Import playlists"))).perform(scrollTo()).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
+            onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Volume leveling");onView(withText(org.hamcrest.Matchers.startsWith("Import playlists"))).perform(scrollTo()).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
         }
     }
     @Test public void d_liveCatalogueSearchResolveAndAudioBytes()throws Exception{
@@ -172,7 +172,7 @@ public class FeatureRuntimeTest {
     }
     @Test public void h_feedbackAndNotificationActionsDoNotTrapNavigation()throws Exception{
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
-            onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Track normalization");
+            onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Volume leveling");
             new AudioExperienceTest().settingsAction("Contact developer");AudioExperienceTest.waitPanel("Copy email address");android.os.SystemClock.sleep(320);onView(withText("Copy email address")).perform(click());
             assertEquals(FeedbackDraft.EMAIL,value(()->context.getSystemService(android.content.ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString()));
             onView(withText("Settings")).check(doesNotExist());onView(withId(R.id.forYou)).perform(click());onView(withText("Recently played")).check(matches(isDisplayed()));
@@ -287,7 +287,7 @@ public class FeatureRuntimeTest {
             onView(withContentDescription("GitHub update available")).check(matches(isDisplayed()));
             onView(withText("Update now")).check(matches(isDisplayed()));onView(withText("Later")).perform(click());
             onView(withContentDescription("GitHub update available")).check(doesNotExist());
-            onView(withId(R.id.songs)).perform(click());onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Track normalization");
+            onView(withId(R.id.songs)).perform(click());onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Volume leveling");
             onView(withText(org.hamcrest.Matchers.startsWith("Check for updates"))).perform(scrollTo()).check(matches(isDisplayed()));
         }
     }

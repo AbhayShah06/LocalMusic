@@ -40,7 +40,7 @@ public class PlaylistEditingTest {
             scenario.onActivity(activity->save(activity,name,drake));
             scenario.onActivity(activity->save(activity,name,ross));
             onView(withText("Similar song in playlist")).inRoot(focusedDialog()).check(matches(isDisplayed()));
-            onView(withText("No")).inRoot(focusedDialog()).perform(click());
+            onView(withText("Skip")).inRoot(focusedDialog()).perform(click());
             assertEquals(1,context.getSharedPreferences("library",0).getStringSet("playlist:"+name,Collections.emptySet()).size());
             // The app deliberately ignores a rapid tap at the same screen position in a new dialog.
             android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+50);
