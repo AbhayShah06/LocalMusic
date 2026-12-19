@@ -543,13 +543,8 @@ public final class PlaybackService extends MediaSessionService {
                 if (jamRoom != room || destroyed) return;
                 String audioUrl = "";
                 if (speakerRequested && trackId.startsWith("online:") && currentItem != null) {
-                    String resolved = currentItem.localConfiguration == null ? "" : currentItem.localConfiguration.uri.toString();
-                    Uri stream = Uri.parse(resolved);
-                    String host = stream.getHost() == null ? "" : stream.getHost().toLowerCase(java.util.Locale.ROOT);
-                    if ("https".equalsIgnoreCase(stream.getScheme()) &&
-                            (host.equals("googlevideo.com") || host.endsWith(".googlevideo.com") ||
-                             host.equals("sndcdn.com") || host.endsWith(".sndcdn.com"))) audioUrl = resolved;
-                    else audioUrl = new OnlineCatalogSource().resolve(new Track(trackId, Uri.EMPTY, title, artist, "", current.artworkUri)).playbackUri.toString();
+                    // Guests get an AAC/MP4 stream: it plays in every browser, unlike the Opus/WebM the host itself uses.
+                    audioUrl = new OnlineCatalogSource().resolveGuestAudioUrl(new Track(trackId, Uri.EMPTY, title, artist, "", current.artworkUri));
                 }
                 long freshPosition = playing ? position + Math.max(0, android.os.SystemClock.elapsedRealtime() - positionSampledAt) : position;
                 if (duration > 0 && duration != C.TIME_UNSET) freshPosition = Math.min(freshPosition, duration);

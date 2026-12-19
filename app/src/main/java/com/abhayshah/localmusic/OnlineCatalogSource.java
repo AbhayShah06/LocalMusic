@@ -253,6 +253,22 @@ final class OnlineCatalogSource implements CatalogSource {
         return resolved;
     }
 
+    /** Stream URL for a guest's browser: AAC in an MP4 plays on every phone, while the best-quality Opus/WebM stream fails on iPhones. */
+    String resolveGuestAudioUrl(Track track) {
+        try {
+            String[] pieces = track.stableId.split(":", 3);
+            String pageUrl = new String(Base64.decode(pieces[2], Base64.URL_SAFE), StandardCharsets.UTF_8);
+            StreamInfo info = StreamInfo.getInfo(NewPipe.getService(Integer.parseInt(pieces[1])), pageUrl);
+            List<AudioStream> usable = new ArrayList<>();
+            for (AudioStream stream : info.getAudioStreams()) if (stream.isUrl()) usable.add(stream);
+            AudioStream best = null;
+            for (AudioStream stream : usable) if (stream.getFormat() == org.schabi.newpipe.extractor.MediaFormat.M4A && (best == null || stream.getAverageBitrate() > best.getAverageBitrate())) best = stream;
+            if (best == null) for (AudioStream stream : usable) if (best == null || stream.getAverageBitrate() > best.getAverageBitrate()) best = stream;
+            if (best == null) throw new IllegalStateException("No playable audio stream");
+            return best.getContent();
+        } catch (Exception failure) { throw new IllegalStateException("Could not prepare this stream for a guest", failure); }
+    }
+
     Resolution resolveWithRadio(Track track) {
         try {
             String[] pieces = track.stableId.split(":", 3);
