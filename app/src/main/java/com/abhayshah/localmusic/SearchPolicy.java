@@ -24,8 +24,9 @@ final class SearchPolicy {
         String q=words(query).replaceAll("\\band\\b","").trim().replaceAll("\\s+"," ");
         Set<String> wanted=new HashSet<>(Arrays.asList(q.split(" ")));
         Set<String> candidate=new HashSet<>(Arrays.asList(words(title+" "+artist).split(" ")));
-        int matches=0;for(String word:wanted)if(candidate.contains(word))matches++;
-        int score=100*matches/Math.max(1,wanted.size());
+        // A hashtag or compound title such as "#thatPOWER" is one token; count it as a partial hit for "power".
+        double matches=0;for(String word:wanted){if(candidate.contains(word))matches++;else if(word.length()>=4&&endsCompound(candidate,word))matches+=.6;}
+        int score=(int)(100*matches/Math.max(1,wanted.size()));
         String song=RecordingIdentity.title(title,artist).replaceAll("\\band\\b","").trim().replaceAll("\\s+"," "),a=RecordingIdentity.artist(artist);
         if(song.equals(q)||(!a.isEmpty()&&(song+" "+a).equals(q))||(!a.isEmpty()&&(a+" "+song).equals(q)))score+=80;
         else if(song.endsWith(" "+q))score+=50;
@@ -34,6 +35,7 @@ final class SearchPolicy {
         if(VersionPolicy.isMusicVideo(title))score-=15;
         return score;
     }
+    private static boolean endsCompound(Set<String> tokens,String word){for(String token:tokens)if(token.length()>word.length()&&token.endsWith(word))return true;return false;}
     private static String words(String text){return Normalizer.normalize(text==null?"":text,Normalizer.Form.NFKD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replaceAll("\\b(i['’]?m|ima)\\b","ima").replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll("\\s+"," ").replaceAll("\\bima a\\b","ima");}
     private SearchPolicy(){}
 }

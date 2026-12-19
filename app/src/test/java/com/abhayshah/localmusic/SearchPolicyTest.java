@@ -19,6 +19,13 @@ public class SearchPolicyTest {
         assertFalse(SearchPolicy.unwanted("तुम ही हो","अरिजीत सिंह",true));
         assertFalse(SearchPolicy.unwanted("ਮੇਰੇ ਵਾਲਾ ਸਰਦਾਰ","Jugraj Sandhu",true));
     }
+    @Test public void hashtagTitleBeatsALyricUploadForPowerWillIAm(){
+        String query="power will.i.am";
+        int original=SearchPolicy.rank("#thatPOWER","will.i.am",query);
+        assertTrue(original>SearchPolicy.rank("Will.i.am - That Power ft. Justin Bieber (Lyrics)","Zundow",query));
+        assertTrue(original>SearchPolicy.rank("Hall of Fame (feat. will.i.am)","The Script",query));
+        assertTrue(SearchPolicy.rank("#thatPOWER","will.i.am","power")>SearchPolicy.rank("Unrelated Song","Someone","power"));
+    }
     @Test public void featuredArtistAndApostropheSearchFindsTheRecording(){
         int original=SearchPolicy.rank("Ima Boss (feat. Rick Ross)","Meek Mill","I'm a Boss Rick Ross");
         assertTrue(original>SearchPolicy.rank("I'm A Boss","Rick Ike","I'm a Boss Rick Ross"));
