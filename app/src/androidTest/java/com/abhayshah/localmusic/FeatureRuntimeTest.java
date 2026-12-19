@@ -33,6 +33,7 @@ import static androidx.test.espresso.assertion.ViewAssertions.*;
 @androidx.media3.common.util.UnstableApi
 public class FeatureRuntimeTest {
     final Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+    @org.junit.Before public void allowNotifications(){if(android.os.Build.VERSION.SDK_INT>=33)InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);}
     @org.junit.Before public void stopPreviousRadio(){main(()->context.startService(PlaybackService.command(context).setAction(PlaybackService.ACTION_STOP_RADIO)));InstrumentationRegistry.getInstrumentation().waitForIdleSync();}
     static void main(Runnable action){InstrumentationRegistry.getInstrumentation().runOnMainSync(action);}
     static <T>T value(Supplier<T> read){AtomicReference<T> result=new AtomicReference<>();main(()->result.set(read.get()));return result.get();}

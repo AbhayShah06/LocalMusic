@@ -23,6 +23,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.*;
 @RunWith(AndroidJUnit4.class)
 @androidx.media3.common.util.UnstableApi
 public class AudioExperienceTest {
+    @org.junit.Before public void allowNotifications(){if(android.os.Build.VERSION.SDK_INT>=33)InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);}
     final Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
     static Player.Events events(int event){return new Player.Events(new FlagSet.Builder().add(event).build());}
     static Tracks tracks(String gain){
@@ -77,7 +78,7 @@ public class AudioExperienceTest {
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
             settings();settingsAction("Music source");onView(withText("Music source")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
             settings();settingsAction("Import playlists");onView(withText("Import playlist")).check(matches(isDisplayed()));androidx.test.espresso.Espresso.pressBack();
-            settings();settingsAction("Contact developer");onView(withText("Copy email address")).perform(click());
+            settings();settingsAction("Contact developer");waitPanel("Copy email address");android.os.SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout()+20);onView(withText("Copy email address")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());FeatureRuntimeTest.await("Contact dialog stayed open",()->FeatureRuntimeTest.value(()->{for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews())if(textPrefix(root,"Copy email address"))return false;return true;}),5000);
             settings();settingsAction("Download activity");onView(withText("Offline library")).perform(click());onView(withText("Settings")).check(doesNotExist());
             settings();settingsAction("Offline downloads");onView(withText("Settings")).check(doesNotExist());
             settings();settingsAction("Clear temporary cache");onView(withText("Settings")).check(doesNotExist());
