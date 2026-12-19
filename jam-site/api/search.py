@@ -198,7 +198,7 @@ class handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "content-type")
 
     def serve_static(self, path):
-        files = {"/": "index.html", "/index.html": "index.html", "/styles.css": "styles.css", "/queue.css": "queue.css", "/app.js": "app.js", "/config.js": "config.js", "/localmusic-logo.png": "localmusic-logo.png", "/speaker.js": "speaker.js", "/speaker-sync.js": "speaker-sync.js", "/speaker-test": "speaker-test.html", "/speaker-test.html": "speaker-test.html", "/speaker-test.css": "speaker-test.css", "/speaker-test.js": "speaker-test.js", "/sync-test.wav": "sync-test.wav"}
+        files = {"/": "index.html", "/index.html": "index.html", "/styles.css": "styles.css", "/queue.css": "queue.css", "/app.js": "app.js", "/config.js": "config.js", "/localmusic-logo.png": "localmusic-logo.png", "/speaker.js": "speaker.js", "/speaker-sync.js": "speaker-sync.js", "/speaker-webaudio.js": "speaker-webaudio.js", "/speaker-test": "speaker-test.html", "/speaker-test.html": "speaker-test.html", "/speaker-test.css": "speaker-test.css", "/speaker-test.js": "speaker-test.js", "/sync-test.wav": "sync-test.wav"}
         name = files.get(path)
         if not name:
             return self.reply(404, {"error": "Not found"})
@@ -208,7 +208,7 @@ class handler(BaseHTTPRequestHandler):
         payload = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", mimetypes.guess_type(name)[0] or "application/octet-stream")
-        fresh_code = name in ("index.html", "styles.css", "queue.css", "app.js", "speaker.js", "speaker-sync.js", "speaker-test.js", "speaker-test.html")
+        fresh_code = name in ("index.html", "styles.css", "queue.css", "app.js", "speaker.js", "speaker-sync.js", "speaker-webaudio.js", "speaker-test.js", "speaker-test.html")
         self.send_header("Cache-Control", "no-cache, must-revalidate" if fresh_code else "public, max-age=3600")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
