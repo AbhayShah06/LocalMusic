@@ -119,7 +119,14 @@ class handler(BaseHTTPRequestHandler):
                     focused = client.search(f"{query} {hint}", filter="songs", limit=25)
                     artist_names = {normalized(name) for name in artists}
                     results.extend(item for item in focused if any(normalized(a.get("name")) in artist_names for a in item.get("artists", [])))
-                results.append(anchor)
+                results.append(dict(anchor, anchored=True))
+            else:
+                # No official video exists (Drake's "One Dance" has only lyric uploads). A popular upload titled
+                # "Artist - Song" still names the artist, so search for that artist's own recording.
+                named = titled_artist(query, videos)
+                if named:
+                    focused = client.search(f"{query} {named}", filter="songs", limit=25)
+                    results.extend(item for item in focused if any(normalized(a.get("name")) == normalized(named) for a in item.get("artists", [])))
             results.extend(item for item in client.search(query, limit=25) if item.get("resultType") in ("song", "video"))
             results.extend(client.search(query, filter="songs", limit=35))
             if not results or max((search_score(query, item) for item in results), default=0) < 0.58:
@@ -253,6 +260,20 @@ def best_anchor(query, videos):
     return max(exact, key=lambda item: view_count(item.get("views")), default=None)
 
 
+def titled_artist(query, videos):
+    """Artist named in a well-viewed 'Artist - Song' upload whose song matches the query."""
+    wanted = normalized(query)
+    best, best_views = "", 5e6
+    for item in videos:
+        parts = re.split(r"\s[-–—]\s", str(item.get("title") or ""), maxsplit=1)
+        if len(parts) != 2 or not normalized(parts[0]) or len(parts[0]) > 40:
+            continue
+        views = view_count(item.get("views"))
+        if views > best_views and same_title(song_title(parts[1]), wanted):
+            best, best_views = re.sub(r"\s+(?:feat|ft)\.?\s+.*$", "", parts[0], flags=re.I).strip(), views
+    return best
+
+
 def search_score(query, item):
     wanted = normalized(query)
     artists = " ".join(artist.get("name", "") for artist in item.get("artists", []))
@@ -270,5 +291,6 @@ def search_score(query, item):
     artist_match = 0.4 if normalized(artists) and normalized(artists) in wanted else 0
     popularity = min(0.18, len(str(int(view_count(item.get("views"))))) * 0.025) if item.get("views") else 0
     top = 0.25 if item.get("category") == "Top result" else 0
-    video = -0.18 if item.get("videoType") == "MUSIC_VIDEO_TYPE_OMV" else 0
+    # The official video that located the artist is the best answer we have; never rank it below look-alikes.
+    video = 0.1 if item.get("anchored") else -0.18 if item.get("videoType") == "MUSIC_VIDEO_TYPE_OMV" else 0
     return sequence * 0.45 + overlap * 0.55 + title_match + artist_match + popularity + top + video
