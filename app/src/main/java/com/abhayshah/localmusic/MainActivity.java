@@ -1273,7 +1273,7 @@ public final class MainActivity extends Activity {
         try { qr.setImageBitmap(JamClient.qr(room.joinUrl(), size)); } catch (Exception ignored) { }
         content.addView(qr, new android.widget.LinearLayout.LayoutParams(-1, size));
         TextView code = new TextView(this); code.setText(room.code); code.setGravity(android.view.Gravity.CENTER); code.setTextSize(26); code.setTextColor(android.graphics.Color.WHITE); code.setLetterSpacing(.18f); code.setPadding(0, (int)(14*density), 0, (int)(8*density)); content.addView(code);
-        TextView help = new TextView(this); help.setText("Friends scan this code, enter a name, search your library, and add songs. You can leave this window open or close it while the Jam keeps running."); help.setTextColor(android.graphics.Color.LTGRAY); help.setGravity(android.view.Gravity.CENTER); content.addView(help);
+        TextView help = new TextView(this); help.setText("Scan the code or send the link. Closing this window doesn't stop the Jam."); help.setTextColor(android.graphics.Color.LTGRAY); help.setGravity(android.view.Gravity.CENTER); content.addView(help);
         new AppDialogBuilder(this).setTitle("Jam is live").setView(content).setNeutralButton("Share link", (d, w) -> {
             Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, room.joinUrl()); startActivity(Intent.createChooser(share, "Share Jam"));
         }).setNegativeButton("End Jam", (d, w) -> endJam()).setPositiveButton("Done", null).show();

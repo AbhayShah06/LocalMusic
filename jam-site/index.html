@@ -13,15 +13,14 @@
   <main>
     <header>
       <img class="brandmark" src="localmusic-logo.png" alt="LocalMusic">
-      <p class="eyebrow">LOCALMUSIC JAM</p>
       <h1>Pick the next song.</h1>
-      <p class="lede">Search the host’s library and add directly to the room queue.</p>
+      <p class="lede">Search the host’s library and add songs to the queue.</p>
     </header>
 
     <section id="setup" class="panel">
-      <label for="room">ROOM CODE</label>
+      <label for="room">Room code</label>
       <input id="room" maxlength="6" autocomplete="one-time-code" autocapitalize="characters" placeholder="ABC234">
-      <label for="guest">YOUR NAME</label>
+      <label for="guest">Your name</label>
       <input id="guest" maxlength="28" autocomplete="name" placeholder="Name (optional)">
       <button id="join">Join Jam</button>
       <p id="setupError" class="error" role="alert"></p>
@@ -29,7 +28,7 @@
 
     <section id="jam" hidden>
       <div class="roomline"><span id="liveDot"></span><strong id="roomLabel"></strong><button id="share">Share</button></div>
-      <div class="speakerControl"><button id="speakerButton" type="button">Use this phone as a speaker</button><span id="speakerStatus" role="status">Sound stays off until you turn it on here. Start at a comfortable volume.</span><span id="speakerWakeStatus" role="status"></span><audio id="speakerAudio" playsinline preload="none"></audio></div>
+      <div class="speakerControl"><button id="speakerButton" type="button">Use this phone as a speaker</button><span id="speakerStatus" role="status">Sound is off until you turn it on.</span><span id="speakerWakeStatus" role="status"></span><audio id="speakerAudio" playsinline preload="none"></audio></div>
       <div class="searchbox"><input id="search" type="search" placeholder="Search any song or artist" autocomplete="off"><span id="resultCount"></span></div>
       <p id="searchStatus" class="searchStatus" aria-live="polite"></p>
       <div id="results" class="tracklist"></div>
