@@ -4,6 +4,9 @@
   const status = document.getElementById("speakerStatus");
   const wakeStatus = document.getElementById("speakerWakeStatus");
   const audio = document.getElementById("speakerAudio");
+  const resync = document.getElementById("resyncButton");
+  const debug = /[?&]debug\b/.test(location.search);
+  let recent = [], lastRtt = 0;
   const API = String(window.LOCALMUSIC_JAM_API || "").replace(/\/$/, "");
   const sync = window.LocalMusicSpeakerSync;
   const clientId = crypto.randomUUID ? crypto.randomUUID() : "00000000-0000-4000-8000-" + Math.random().toString(16).slice(2).padEnd(12, "0").slice(0, 12);
@@ -47,9 +50,14 @@
       } catch { } finally { clearTimeout(timer); }
     }
     // The fastest round trip has the least queueing noise. Blend it in so one odd sample cannot jerk the clock.
-    if (samples.length) {
-      const best = samples.reduce((a, b) => (b.rtt < a.rtt ? b : a));
-      offset = clockKnown ? offset * .6 + best.offset * .4 : best.offset;
+    // Keep the last couple of minutes of samples and trust the one with the shortest round trip.
+    // A phone's clock barely drifts in that time, and a fast round trip is the least distorted by network delay.
+    const now = Date.now();
+    for (const item of samples) recent.push({ ...item, at: now });
+    recent = recent.filter(item => now - item.at < 120000).slice(-24);
+    if (recent.length) {
+      const best = recent.reduce((a, b) => (b.rtt < a.rtt ? b : a));
+      offset = best.offset; lastRtt = best.rtt;
       clockKnown = true;
     }
   }
@@ -125,11 +133,29 @@
     const lock = wakeLock; wakeLock = null; if (lock) lock.release().catch(() => {});
     wakeStatus.textContent = "";
     window.LocalMusicWebAudio?.stop();
+    resync.hidden = true;
     audio.pause(); audio.removeAttribute("src"); audio.load(); activeUrl = ""; failedUrl = ""; initialSeek = false; playPending = false;
     button.textContent = "Use this phone as a speaker";
     status.textContent = "Speaker off";
     try { await tellServer(false); } catch { }
   }
+  resync.addEventListener("click", async () => {
+    const playback = snapshot && snapshot.playback;
+    if (!enabled || !playback) return;
+    resync.disabled = true;
+    const before = status.textContent;
+    status.textContent = "Re-syncing…";
+    try {
+      recent = [];
+      await readClock();
+      const engine = window.LocalMusicWebAudio;
+      if (engine && engine.handles(playback.audioUrl)) engine.restart();
+      else if (audio.readyState >= 1) { audio.currentTime = expected(playback); audio.playbackRate = 1; }
+    } catch { }
+    await follow();
+    if (status.textContent === "Re-syncing…") status.textContent = before;
+    resync.disabled = false;
+  });
   button.addEventListener("click", async () => {
     if (enabled && needsGesture) {
       needsGesture = false;
@@ -143,7 +169,7 @@
     if (enabled) { await stop(); return; }
     if (!room) { status.textContent = "Join the Jam first."; return; }
     window.LocalMusicWebAudio?.unlock(() => follow());
-    enabled = true; button.textContent = "Stop speaker";
+    enabled = true; button.textContent = "Stop speaker"; resync.hidden = false;
     status.textContent = "Connecting to the host…";
     keepScreenAwake();
     try {
@@ -176,5 +202,13 @@
   audio.addEventListener("loadedmetadata", follow);
   window.addEventListener("jam-state", event => { room = event.detail.room; snapshot = event.detail.data; follow(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && enabled) { keepScreenAwake(); tellServer(true).catch(() => {}); readClock().then(follow); } });
-  setInterval(() => { if (enabled && !document.hidden) follow(); }, 500);
+  setInterval(() => {
+    if (enabled && !document.hidden) follow();
+    if (debug && enabled) {
+      const engine = window.LocalMusicWebAudio, playback = snapshot && snapshot.playback;
+      const mode = engine && playback && engine.handles(playback.audioUrl) ? "web audio" : "audio player";
+      const gap = engine && playback && mode === "web audio" ? Math.round((engine.heard() - expected(playback)) * 1000) + " ms" : "-";
+      wakeStatus.textContent = `${mode} | clock ${Math.round(offset)} ms | round trip ${Math.round(lastRtt)} ms | gap ${gap} | speed ${audio.playbackRate.toFixed(2)}`;
+    }
+  }, 500);
 })();
