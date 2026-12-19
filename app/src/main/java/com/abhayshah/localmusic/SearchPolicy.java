@@ -26,9 +26,12 @@ final class SearchPolicy {
         Set<String> candidate=new HashSet<>(Arrays.asList(words(title+" "+artist).split(" ")));
         // A hashtag or compound title such as "#thatPOWER" is one token; count it as a partial hit for "power".
         double matches=0;for(String word:wanted){if(candidate.contains(word))matches++;else if(word.length()>=4&&endsCompound(candidate,word))matches+=.6;}
+        // "that power" is the song titled "#thatPOWER": the joined words appearing as one token is a full match.
+        String compact=q.replace(" ","");boolean compactHit=wanted.size()>=2&&compact.length()>=5&&candidate.contains(compact);
+        if(compactHit)matches=wanted.size();
         int score=(int)(100*matches/Math.max(1,wanted.size()));
         String song=RecordingIdentity.title(title,artist).replaceAll("\\band\\b","").trim().replaceAll("\\s+"," "),a=RecordingIdentity.artist(artist);
-        if(song.equals(q)||(!a.isEmpty()&&(song+" "+a).equals(q))||(!a.isEmpty()&&(a+" "+song).equals(q)))score+=80;
+        if(song.equals(q)||(compactHit&&song.replace(" ","").equals(compact))||(!a.isEmpty()&&(song+" "+a).equals(q))||(!a.isEmpty()&&(a+" "+song).equals(q)))score+=80;
         else if(song.endsWith(" "+q))score+=50;
         if(!a.isEmpty()&&(" "+q+" ").contains(" "+a+" "))score+=25;
         if(title.toLowerCase(Locale.ROOT).contains("official audio")||artist.toLowerCase(Locale.ROOT).endsWith(" - topic"))score+=20;

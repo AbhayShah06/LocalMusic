@@ -26,6 +26,10 @@ public class SearchPolicyTest {
         assertTrue(original>SearchPolicy.rank("Hall of Fame (feat. will.i.am)","The Script",query));
         assertTrue(SearchPolicy.rank("#thatPOWER","will.i.am","power")>SearchPolicy.rank("Unrelated Song","Someone","power"));
     }
+    @Test public void thatPowerMatchesTheHashtagTitle(){
+        assertTrue(SearchPolicy.rank("#thatPOWER (feat. Justin Bieber)","will.i.am","that power")>=100);
+        assertTrue(SearchPolicy.rank("#thatPOWER","will.i.am","that power")>SearchPolicy.rank("Unrelated Song","Someone","that power"));
+    }
     @Test public void featuredArtistAndApostropheSearchFindsTheRecording(){
         int original=SearchPolicy.rank("Ima Boss (feat. Rick Ross)","Meek Mill","I'm a Boss Rick Ross");
         assertTrue(original>SearchPolicy.rank("I'm A Boss","Rick Ike","I'm a Boss Rick Ross"));
