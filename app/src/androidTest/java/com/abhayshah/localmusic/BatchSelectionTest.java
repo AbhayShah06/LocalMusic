@@ -30,7 +30,7 @@ public class BatchSelectionTest {
                 activity.onActivity(a->AudioExperienceTest.invoke(a,"showQueue"));
                 onView(withText("Queue")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));
                 onView(withContentDescription("Queue song "+second.title)).inRoot(FeatureRuntimeTest.focusedDialog()).perform(longClick());
-                onView(withContentDescription("Queue song "+third.title)).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
+                onView(withContentDescription("Queue song "+third.title)).inRoot(FeatureRuntimeTest.focusedDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo(),click());
                 onView(withText("2 selected")).inRoot(FeatureRuntimeTest.focusedDialog()).check(matches(isDisplayed()));
                 onView(withContentDescription("Selected queue actions")).inRoot(FeatureRuntimeTest.focusedDialog()).perform(click());
                 onView(withText("Remove selected from queue")).perform(click());
