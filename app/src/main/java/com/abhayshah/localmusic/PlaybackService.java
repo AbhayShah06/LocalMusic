@@ -551,7 +551,7 @@ public final class PlaybackService extends MediaSessionService {
                 long freshPosition = playing ? position + Math.max(0, android.os.SystemClock.elapsedRealtime() - positionSampledAt) : position;
                 if (duration > 0 && duration != C.TIME_UNSET) freshPosition = Math.min(freshPosition, duration);
                 new JamClient().publishPlayback(room, title, artist, artwork, playing, queue, currentIndex, sequence, freshPosition, duration > 0 && duration != C.TIME_UNSET ? duration : 0, queueOffset, trackId, audioUrl);
-                for (MediaItem[] next : nextSongs) { if (jamRoom != room || destroyed) break; try { guestAudioUrl(room, next[0]); } catch (Exception ignored) { } }
+                for (MediaItem[] next : nextSongs) guestAudioUrl(room, next[0]);
             } catch (Exception ignored) { }
             finally { stateHandler.post(() -> { jamPublishRunning.set(false); if (jamPublishPending && jamRoom != null && !destroyed) { jamPublishPending = false; publishJamPlayback(); } }); }
         });
@@ -563,38 +563,55 @@ public final class PlaybackService extends MediaSessionService {
      * Link a guest's browser can play. The song is copied to the Jam server once (a few MB), so it works on any network;
      * if the copy fails, the YouTube link is used as a fallback.
      */
+    private final ExecutorService jamUploads = Executors.newFixedThreadPool(2);
+    private final java.util.Set<String> jamUploading = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.Map<String, String> jamFallback = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The link guests should play for this song, returned at once. If the song is not on the Jam server yet, its upload
+     * starts on a separate thread and the playback state is published again when it finishes, so a song change never waits.
+     */
     private String guestAudioUrl(JamClient.Room room, MediaItem item) {
         String trackId = Track.originalId(item.mediaId);
-        androidx.media3.common.MediaMetadata meta = item.mediaMetadata;
-        String title = Track.clean(String.valueOf(meta.title), "Unknown title"), artist = Track.clean(String.valueOf(meta.artist), "Unknown artist");
-        boolean online = trackId.startsWith("online:");
-        Uri local = item.localConfiguration == null ? null : item.localConfiguration.uri;
         String key;
         try {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(trackId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder(); for (int i = 0; i < 16; i++) hex.append(String.format(java.util.Locale.ROOT, "%02x", digest[i]));
             key = hex.toString();
         } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
-        String relayed = JamClient.API_BASE + "/api/rooms/" + room.code + "/audio/" + key;
-        if (jamUploaded.contains(room.code + key)) return relayed;
-        if (!online) {
-            // A download or a file from this phone's storage: copy the file itself.
-            String mime = local == null ? null : localAudioType(local);
-            if (mime == null) return "";
-            try (java.io.InputStream in = getContentResolver().openInputStream(local)) {
-                if (in == null) return "";
-                new JamClient().uploadAudio(room, key, in, mime);
-                jamUploaded.add(room.code + key);
-                return relayed;
-            } catch (Exception failure) { return ""; }
-        }
-        String source = new OnlineCatalogSource().resolveGuestAudioUrl(new Track(trackId, Uri.EMPTY, title, artist, "", meta.artworkUri));
-        try {
-            String mime = Uri.parse(source).getQueryParameter("mime");
-            new JamClient().uploadAudio(room, key, source, mime != null && mime.startsWith("audio/") ? mime : "audio/mp4");
-            jamUploaded.add(room.code + key);
-            return relayed;
-        } catch (Exception failure) { return source; }
+        final String id = room.code + key, relayed = JamClient.API_BASE + "/api/rooms/" + room.code + "/audio/" + key;
+        if (jamUploaded.contains(id)) return relayed;
+        if (jamFallback.containsKey(id)) return jamFallback.get(id);
+        if (!jamUploading.add(id)) return "";
+        final String songId = trackId, finalKey = key;
+        androidx.media3.common.MediaMetadata meta = item.mediaMetadata;
+        final String title = Track.clean(String.valueOf(meta.title), "Unknown title"), artist = Track.clean(String.valueOf(meta.artist), "Unknown artist");
+        final Uri artwork = meta.artworkUri, local = item.localConfiguration == null ? null : item.localConfiguration.uri;
+        jamUploads.execute(() -> {
+            try {
+                if (!songId.startsWith("online:")) {
+                    // A download or a file from this phone's storage: copy the file itself.
+                    String mime = local == null ? null : localAudioType(local);
+                    if (mime == null) { jamFallback.put(id, ""); return; }
+                    try (java.io.InputStream in = getContentResolver().openInputStream(local)) {
+                        if (in == null) { jamFallback.put(id, ""); return; }
+                        new JamClient().uploadAudio(room, finalKey, in, mime);
+                    }
+                } else {
+                    String source = new OnlineCatalogSource().resolveGuestAudioUrl(new Track(songId, Uri.EMPTY, title, artist, "", artwork));
+                    try {
+                        String mime = Uri.parse(source).getQueryParameter("mime");
+                        new JamClient().uploadAudio(room, finalKey, source, mime != null && mime.startsWith("audio/") ? mime : "audio/mp4");
+                    } catch (Exception failure) { jamFallback.put(id, source); return; }
+                }
+                jamUploaded.add(id);
+            } catch (Exception failure) { jamFallback.put(id, ""); }
+            finally {
+                jamUploading.remove(id);
+                stateHandler.post(() -> { if (jamRoom == room && !destroyed) publishJamPlayback(); });
+            }
+        });
+        return "";
     }
 
     /** The audio type browsers can play for a stored file, or null when guests could not play it. */
@@ -736,7 +753,7 @@ public final class PlaybackService extends MediaSessionService {
         stateHandler.removeCallbacks(jamPoll);
         stateHandler.removeCallbacks(checkCallPlayback);
         jamRoom = null;
-        jamIo.shutdownNow();
+        jamIo.shutdownNow(); jamUploads.shutdownNow();
         preloadIo.shutdownNow();
         saveState();
         if (equalizer != null) equalizer.close();
