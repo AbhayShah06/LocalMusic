@@ -211,7 +211,14 @@ public final class PlaybackService extends MediaSessionService {
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setUserAgent("LocalMusic/0.5");
         DefaultDataSource.Factory upstream = new DefaultDataSource.Factory(this, http);
-        player = new ExoPlayer.Builder(this).setMediaSourceFactory(
+        // Live loudness leveling: quiet songs are lifted and loud ones held back, so one song never jumps out after another.
+        androidx.media3.exoplayer.DefaultRenderersFactory renderers = new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+            @Override protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(android.content.Context context, boolean enableFloatOutput, boolean enablePlaybackParams) {
+                return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setEnableFloatOutput(false).setEnableAudioTrackPlaybackParams(enablePlaybackParams)
+                        .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[]{new VolumeAudioProcessor(() -> getSharedPreferences("settings", MODE_PRIVATE).getBoolean("volume_leveling", true))}).build();
+            }
+        };
+        player = new ExoPlayer.Builder(this, renderers).setMediaSourceFactory(
                 new DefaultMediaSourceFactory(PlaybackCache.dataSourceFactory(this, StreamPlayback.resolving(this,upstream))))
                 .setWakeMode(C.WAKE_MODE_NETWORK).setHandleAudioBecomingNoisy(true).build();
         prefs.edit().putInt("audio_session_id", player.getAudioSessionId()).apply();

@@ -24,15 +24,14 @@
   $("seek").addEventListener("pointercancel", () => { seeking = false; renderQueue(); });
 
   async function join() {
-    const room = $("room").value.trim(), guest = $("guest").value.trim();
+    const room = $("room").value.trim(), typed = $("guest").value.trim(), guest = typed || "Guest";
     $("setupError").textContent = "";
     if (!/^[A-Z0-9]{6}$/.test(room)) return fail("Enter the six-character room code.");
-    if (!guest) return fail("Enter your name.");
     if (!API || API.includes("REPLACE_ME")) return fail("Jam service is not connected yet.");
     try {
       const response = await fetch(`${API}/api/rooms/${room}`); const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Jam not found");
-      state.room = room; state.guest = guest; acceptRoom(body.room); localStorage.setItem("jamGuest", guest);
+      state.room = room; state.guest = guest; acceptRoom(body.room); typed ? localStorage.setItem("jamGuest", typed) : localStorage.removeItem("jamGuest");
       history.replaceState({}, "", `?room=${room}`); $("setup").hidden = true; $("jam").hidden = false; $("roomLabel").textContent = `ROOM ${room}`;
       render(); connect();
     } catch (error) { fail(error.message || "Could not join this Jam."); }

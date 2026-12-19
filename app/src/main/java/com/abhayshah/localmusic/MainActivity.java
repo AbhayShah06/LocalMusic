@@ -774,7 +774,7 @@ public final class MainActivity extends Activity {
         content.setPadding(pad, pad / 2, pad, pad);
 
         TextView playback = settingsHeading("Playback"); content.addView(playback);
-        android.widget.Switch leveling=settingsSwitch("Track normalization","Use ReplayGain tags when available. Preserve quiet and loud passages.",prefs.getBoolean("volume_leveling",true));
+        android.widget.Switch leveling=settingsSwitch("Volume leveling","Keeps every song at a similar loudness, quiet or loud.",prefs.getBoolean("volume_leveling",true));
         leveling.setOnCheckedChangeListener((button,checked)->prefs.edit().putBoolean("volume_leveling",checked).apply());content.addView(leveling);
         android.widget.Switch haptics = settingsSwitch("Touch feedback", "Vibrate briefly when a tap is registered", prefs.getBoolean("haptics", true));
         haptics.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean("haptics", checked).apply()); content.addView(haptics);
