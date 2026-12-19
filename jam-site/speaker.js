@@ -73,6 +73,19 @@
       status.textContent = playback.title ? "Waiting for a playable stream from the host. The host is playing a file this page cannot play, or it is still uploading." : "Waiting for the host to play a song.";
       return;
     }
+    // Songs on the Jam server are played through Web Audio, started at an exact moment on the synced clock.
+    // If the browser cannot download or decode one, this falls through to the normal audio player below.
+    const engine = window.LocalMusicWebAudio;
+    if (engine && engine.handles(playback.audioUrl)) {
+      if (!audio.paused) audio.pause();
+      const mode = engine.follow(playback, () => Date.now() + offset);
+      if (mode === "locked") { needsGesture = true; button.textContent = "Tap to allow sound"; status.textContent = "Your browser needs a tap to start audio."; }
+      else {
+        status.textContent = mode === "loading" ? "Downloading this song…" : mode === "paused" ? "Paused by the host" : "Playing with the Jam. Keep this page open for the best sync.";
+        if (needsGesture) { needsGesture = false; button.textContent = "Stop speaker"; }
+      }
+      return;
+    }
     if (activeUrl !== playback.audioUrl) {
       activeUrl = playback.audioUrl;
       failedUrl = "";
@@ -111,6 +124,7 @@
     enabled = false; needsGesture = false; clearInterval(heartbeat); heartbeat = null;
     const lock = wakeLock; wakeLock = null; if (lock) lock.release().catch(() => {});
     wakeStatus.textContent = "";
+    window.LocalMusicWebAudio?.stop();
     audio.pause(); audio.removeAttribute("src"); audio.load(); activeUrl = ""; failedUrl = ""; initialSeek = false; playPending = false;
     button.textContent = "Use this phone as a speaker";
     status.textContent = "Speaker off";
@@ -119,13 +133,16 @@
   button.addEventListener("click", async () => {
     if (enabled && needsGesture) {
       needsGesture = false;
+      window.LocalMusicWebAudio?.unlock(() => follow());
       const stream = snapshot?.playback?.audioUrl;
+      if (window.LocalMusicWebAudio?.handles(stream)) { button.textContent = "Stop speaker"; follow(); return; }
       if (stream && activeUrl !== stream) { activeUrl = stream; audio.src = stream; audio.load(); }
       audio.play().then(() => { button.textContent = "Stop speaker"; follow(); }).catch(() => { needsGesture = true; button.textContent = "Tap to allow sound"; });
       return;
     }
     if (enabled) { await stop(); return; }
     if (!room) { status.textContent = "Join the Jam first."; return; }
+    window.LocalMusicWebAudio?.unlock(() => follow());
     enabled = true; button.textContent = "Stop speaker";
     status.textContent = "Connecting to the host…";
     keepScreenAwake();
