@@ -2,7 +2,6 @@ package com.abhayshah.localmusic;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -590,7 +589,7 @@ public final class MainActivity extends Activity {
             if(getSharedPreferences(PlaybackService.PREFS,MODE_PRIVATE).getBoolean("playlist_queue",false)){
                 int current=getSharedPreferences(PlaybackService.PREFS,MODE_PRIVATE).getBoolean("smart_shuffle",false)?2:controller.getShuffleModeEnabled()?1:0;
                 new AppDialogBuilder(this).setTitle("Playlist playback")
-                        .setSingleChoiceItems(new String[]{"Play in order","Shuffle playlist","Smart Shuffle · add similar songs"},current,(choice,which)->{
+                        .setSingleChoiceItems(new String[]{"Play in order","Shuffle","Smart Shuffle (adds similar songs)"},current,(choice,which)->{
                             startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_PLAYLIST_SHUFFLE).putExtra(PlaybackService.EXTRA_SHUFFLE_MODE,which));
                             choice.dismiss();main.postDelayed(refresh,250);
                         }).show();
@@ -692,12 +691,21 @@ public final class MainActivity extends Activity {
         TextView more=new TextView(this);more.setText("⋮");more.setTextColor(0xfff6f1e8);more.setTextSize(26);more.setGravity(android.view.Gravity.CENTER);more.setContentDescription("Album options");more.setOnClickListener(v->showAlbumActions(album,songs,dialog));header.addView(more,new android.widget.LinearLayout.LayoutParams(queueDp(48),queueDp(48)));
         android.widget.LinearLayout actions=new android.widget.LinearLayout(this);actions.setPadding(0,queueDp(18),0,queueDp(10));root.addView(actions);
         TextView play=albumAction("Play album");TextView shuffle=albumAction("Shuffle album");actions.addView(play,new android.widget.LinearLayout.LayoutParams(0,queueDp(48),1));android.widget.LinearLayout.LayoutParams shuffleParams=new android.widget.LinearLayout.LayoutParams(0,queueDp(48),1);shuffleParams.leftMargin=queueDp(10);actions.addView(shuffle,shuffleParams);
-        play.setOnClickListener(v->{if(!songs.isEmpty()){dialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),0);}});
-        shuffle.setOnClickListener(v->{if(!songs.isEmpty()&&controller!=null){controller.setShuffleModeEnabled(true);dialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),0);}});
+        play.setOnClickListener(v->{if(!songs.isEmpty()){dialog.dismiss();playAlbum(songs,false);}});
+        shuffle.setOnClickListener(v->{if(!songs.isEmpty()&&controller!=null){dialog.dismiss();playAlbum(songs,true);}});
         ListView list=new ListView(this);list.setDividerHeight(0);root.addView(list,new android.widget.LinearLayout.LayoutParams(-1,0,1));
-        LibraryAdapter adapter=new LibraryAdapter(this,songs,position->{dialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),position);},position->showCollectionTrackActions(songs.get(position)));list.setAdapter(adapter);
+        LibraryAdapter adapter=new LibraryAdapter(this,songs,position->{dialog.dismiss();playPlaylistTracks(new ArrayList<>(songs),position);status.setText("Playing album");},position->showCollectionTrackActions(songs.get(position)));list.setAdapter(adapter);
         dialog.setContentView(root);dialog.setCanceledOnTouchOutside(true);dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));dialog.getWindow().setGravity(android.view.Gravity.BOTTOM);dialog.getWindow().setLayout(-1,(int)(getResources().getDisplayMetrics().heightPixels*.84f));}
         searchIo.execute(()->{List<Track> found=onlineSource().albumTracks(album.id);main.post(()->{if(isDestroyed()||!dialog.isShowing())return;songs.addAll(found);adapter.replaceTracks(songs);status.setText(found.isEmpty()?"Couldn't load this album":album.artist+" · "+found.size()+" songs");if(album.artwork==null&&!found.isEmpty())ArtworkLoader.into(cover,found.get(0).artworkUri,android.R.drawable.ic_media_play);});});
+    }
+
+    /** Queue exactly the album's songs (no radio), optionally starting on a random song with shuffle on. */
+    private void playAlbum(List<Track> songs,boolean shuffle){
+        if(controller==null||songs.isEmpty())return;
+        int start=shuffle?new java.util.Random().nextInt(songs.size()):0;
+        playPlaylistTracks(new ArrayList<>(songs),start);
+        status.setText(shuffle?"Shuffling album":"Playing album");
+        if(shuffle)startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_PLAYLIST_SHUFFLE).putExtra(PlaybackService.EXTRA_SHUFFLE_MODE,1));
     }
 
     private TextView albumAction(String text){TextView button=new TextView(this);button.setText(text);button.setTextColor(0xfff6f1e8);button.setTextSize(14);button.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);button.setGravity(android.view.Gravity.CENTER);button.setBackgroundResource(R.drawable.bg_search);return button;}
@@ -705,8 +713,8 @@ public final class MainActivity extends Activity {
     private void showAlbumActions(OnlineCatalogSource.Album album,List<Track> songs,android.app.Dialog albumDialog){
         if(songs.isEmpty()){Toast.makeText(this,"Album is still loading",Toast.LENGTH_SHORT).show();return;}
         AlbumActionSheet.show(this,album,songs.size(),which->{
-            if(which==0){if(albumDialog!=null)albumDialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),0);}
-            else if(which==1&&controller!=null){controller.setShuffleModeEnabled(true);if(albumDialog!=null)albumDialog.dismiss();resolveAndPlayOnline(new ArrayList<>(songs),0);}
+            if(which==0){if(albumDialog!=null)albumDialog.dismiss();playAlbum(songs,false);}
+            else if(which==1&&controller!=null){if(albumDialog!=null)albumDialog.dismiss();playAlbum(songs,true);}
             else if(which==2)downloadCollection(songs);
             else addTracksToPlaylist(songs);
         });
@@ -803,7 +811,7 @@ public final class MainActivity extends Activity {
         }));
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this); scroll.addView(content);
-        AlertDialog settingsDialog=new AppDialogBuilder(this).setTitle("Settings").setView(scroll).setPositiveButton("Done", null).show();
+        android.app.Dialog settingsDialog=new AppDialogBuilder(this).setTitle("Settings").setView(scroll).setPositiveButton("Done", null).show();
         rememberPanel("settings",settingsDialog);
         // Navigation actions must reveal their destination instead of changing a hidden screen.
         for(int i=0;i<content.getChildCount();i++){
@@ -827,7 +835,7 @@ public final class MainActivity extends Activity {
 
     private void showRecommendationMode(){
         new AppDialogBuilder(this).setTitle("Recommendation mix")
-                .setItems(new String[]{"Balanced · a mix of known and new", "Familiar · favor songs you've finished"},(dialog,which)->{
+                .setItems(new String[]{"Balanced: known songs and new ones", "Familiar: songs you've finished first"},(dialog,which)->{
                     getSharedPreferences("settings",MODE_PRIVATE).edit().putString("radio_mode",which==1?"familiar":"balanced").apply();
                     startService(new Intent(this,PlaybackService.class).setAction(PlaybackService.ACTION_REFRESH_RADIO));
                     Toast.makeText(this,which==1?"Familiar picks preferred":"Balanced mix selected",Toast.LENGTH_SHORT).show();
@@ -1150,7 +1158,7 @@ public final class MainActivity extends Activity {
         List<Track> downloaded=DownloadStore.all(this);
         if(downloaded.isEmpty()){Toast.makeText(this,"No downloads to favorite yet",Toast.LENGTH_SHORT).show();return;}
         new AppDialogBuilder(this).setTitle("Favorite downloads?")
-                .setMessage("Add all "+downloaded.size()+" downloaded songs to Favorites? Songs already favorited stay as they are.")
+                .setMessage("Add all "+downloaded.size()+" downloaded songs to Favorites? Ones already there stay put.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Add to Favorites",(dialog,which)->favoriteTracks(downloaded)).show();
     }
@@ -1316,7 +1324,7 @@ public final class MainActivity extends Activity {
         if (importingPlaylist) { Toast.makeText(this, "An import is already running", Toast.LENGTH_SHORT).show(); return; }
         importingPlaylist = true; importCancelled.set(false);
         TextView progressLabel = new TextView(this); progressLabel.setPadding(40, 30, 40, 30); progressLabel.setText("Reading playlist…");
-        AlertDialog dialog = new AppDialogBuilder(this).setTitle("Importing playlist").setView(progressLabel).setCancelable(false).setNegativeButton("Cancel", (d, w) -> importCancelled.set(true)).show();
+        android.app.Dialog dialog = new AppDialogBuilder(this).setTitle("Importing playlist").setView(progressLabel).setCancelable(false).setNegativeButton("Cancel", (d, w) -> importCancelled.set(true)).show();
         importIo.execute(() -> {
             try {
                 PlaylistImporter.Result result = work.run((done, total) -> {
@@ -1346,7 +1354,7 @@ public final class MainActivity extends Activity {
         for (Track track : imported) { String item = savedMediaItem(track.toMediaItem()); if (!item.isEmpty() && entries.add(item)) order.put(item); }
         library.edit().putStringSet("playlist:" + name, entries).putString("playlist_order:" + name, order.toString()).putString("last_playlist", name).apply();
         final String importedName=name;
-        new AppDialogBuilder(this).setTitle("Playlist imported").setMessage(entries.size()+" songs from “"+name+"” were successfully imported!"+(missed>0?"\n"+missed+" songs couldn't be matched.":"")).setPositiveButton("Done",(d,w)->main.post(()->{if(!isDestroyed()&&!isFinishing())loadPlaylist(importedName);})).show();
+        new AppDialogBuilder(this).setTitle("Playlist imported").setMessage("Added "+entries.size()+" songs from “"+name+"”."+(missed>0?" "+missed+" couldn't be matched.":"")).setPositiveButton("Done",(d,w)->main.post(()->{if(!isDestroyed()&&!isFinishing())loadPlaylist(importedName);})).show();
     }
 
     private void handlePlaylistShare(Intent intent) {
@@ -1602,9 +1610,9 @@ public final class MainActivity extends Activity {
             if(similar!=null){
                 int next=i+1,count=queued;Track previous=similar;
                 new AppDialogBuilder(this).setTitle("Download both versions?")
-                        .setMessage("“"+track.title+"” by "+track.artist+" is similar to “"+previous.title+"” by "+previous.artist+". Download both?")
-                        .setPositiveButton("Yes",(dialog,which)->{OfflineDownloadService.enqueue(this,track);accepted.add(track);downloadCollectionStep(pending,accepted,next,count+1);})
-                        .setNegativeButton("No",(dialog,which)->downloadCollectionStep(pending,accepted,next,count)).show();
+                        .setMessage("“"+track.title+"” by "+track.artist+" looks like “"+previous.title+"” by "+previous.artist+". Download both?")
+                        .setPositiveButton("Download both",(dialog,which)->{OfflineDownloadService.enqueue(this,track);accepted.add(track);downloadCollectionStep(pending,accepted,next,count+1);})
+                        .setNegativeButton("Skip this one",(dialog,which)->downloadCollectionStep(pending,accepted,next,count)).show();
                 return;
             }
             OfflineDownloadService.enqueue(this,track);accepted.add(track);queued++;
@@ -1787,9 +1795,9 @@ public final class MainActivity extends Activity {
                 if(!title.isEmpty()&&title.equals(RecordingIdentity.title(oldTitle,oldArtist))){
                     java.util.concurrent.atomic.AtomicBoolean completed=new java.util.concurrent.atomic.AtomicBoolean();
                     java.util.function.Consumer<Boolean> finish=added->{if(completed.compareAndSet(false,true))done.accept(added);};
-                    android.app.AlertDialog confirm=new AppDialogBuilder(this).setTitle("Similar song in playlist")
+                    android.app.Dialog confirm=new AppDialogBuilder(this).setTitle("Similar song in playlist")
                             .setMessage("“"+track.title+" — "+track.artist+"” seems similar to “"+oldTitle+" — "+oldArtist+"”. Add it anyway?")
-                            .setNegativeButton("No",(dialog,which)->finish.accept(false))
+                            .setNegativeButton("Skip",(dialog,which)->finish.accept(false))
                             .setPositiveButton("Add anyway",(dialog,which)->finish.accept(writeTrackToPlaylist(playlist,track))).create();
                     confirm.setOnDismissListener(dialog->finish.accept(false));confirm.show();
                     return;
@@ -1960,9 +1968,9 @@ public final class MainActivity extends Activity {
         android.widget.Button presets=new android.widget.Button(this);presets.setText("Presets");content.addView(presets);
         presets.setOnClickListener(v->new AppDialogBuilder(this).setTitle("EQ presets").setItems(new String[]{"Flat","Bass","Vocal","Treble"},(dialog,which)->{int[][] curves={{0,0,0,0,0},{4,2,0,-1,-1},{-2,-1,2,3,0},{-1,-1,0,2,4}};android.content.SharedPreferences.Editor edit=prefs.edit();for(int i=0;i<5;i++)edit.putInt("eq_band_"+i,curves[which][i]);edit.apply();refresh.run();}).show());
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(content);
-        AlertDialog dialog=new AppDialogBuilder(this).setTitle("Equalizer").setView(scroll).setPositiveButton("Done",null).setNeutralButton("Reset",null).create();
+        AppDialogBuilder.AppDialog dialog=new AppDialogBuilder(this).setTitle("Equalizer").setView(scroll).setPositiveButton("Done",null).setNeutralButton("Reset",null).create();
         android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(preferences,key)->refresh.run();prefs.registerOnSharedPreferenceChangeListener(listener);dialog.setOnDismissListener(d->prefs.unregisterOnSharedPreferenceChangeListener(listener));
-        rememberPanel("equalizer",dialog);dialog.show();dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{android.content.SharedPreferences.Editor edit=prefs.edit().putBoolean("eq_enabled",false);for(int i=0;i<5;i++)edit.putInt("eq_band_"+i,0);edit.apply();refresh.run();});refresh.run();installSwipeBack(dialog.findViewById(android.R.id.content),dialog::dismiss);
+        rememberPanel("equalizer",dialog);dialog.show();dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v->{android.content.SharedPreferences.Editor edit=prefs.edit().putBoolean("eq_enabled",false);for(int i=0;i<5;i++)edit.putInt("eq_band_"+i,0);edit.apply();refresh.run();});refresh.run();installSwipeBack(dialog.findViewById(android.R.id.content),dialog::dismiss);
     }
 
     @Override public void onDestroy() { searchHandler.removeCallbacksAndMessages(null);ticker.removeCallbacksAndMessages(null);main.removeCallbacksAndMessages(null);if(pageSearch!=null)pageSearch.cancel(true);searchIo.shutdownNow();streamIo.shutdownNow();importCancelled.set(true);importIo.shutdownNow();if(offlinePrompt!=null)offlinePrompt.stop();AppDialogBuilder.dismissAll(this);for(android.app.Dialog panel:new java.util.ArrayList<>(panels.values()))if(panel.isShowing())panel.dismiss();panels.clear();jamTicker.removeCallbacksAndMessages(null);io.shutdownNow();jamSyncIo.shutdownNow();jamSearchIo.shutdownNow();super.onDestroy(); }

@@ -14,7 +14,7 @@ final class OfflinePrompt {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ConnectivityManager manager;
     private boolean started;
-    private AlertDialog dialog;
+    private android.app.Dialog dialog;
     private final Runnable check=this::checkNow;
     private final ConnectivityManager.NetworkCallback callback=new ConnectivityManager.NetworkCallback(){
         @Override public void onLost(Network network){schedule();}
