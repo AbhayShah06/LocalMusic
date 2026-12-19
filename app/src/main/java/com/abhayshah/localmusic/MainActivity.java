@@ -941,7 +941,7 @@ public final class MainActivity extends Activity {
                     }
                 }
             }catch(RuntimeException unavailable){android.util.Log.w("LocalMusic","Recommendations unavailable",unavailable);}
-            candidates.sort((a,b)->Double.compare(taste.score(b),taste.score(a)));
+            java.util.Map<Track,Double> tasteScores=new java.util.IdentityHashMap<>();for(Track scored:candidates)tasteScores.put(scored,taste.score(scored));candidates.sort((a,b)->Double.compare(tasteScores.get(b),tasteScores.get(a)));
             List<Track> batch=OnlineCatalogSource.diverseMix(candidates,10,"",RadioHistory.recent(this),java.util.Objects.hash(homeRefreshSeed,page));
             main.post(()->{if(!isDestroyed())done.accept(batch);});
         });
@@ -985,7 +985,7 @@ public final class MainActivity extends Activity {
                     if(!track.title.matches("(?i).*\\b(?:playlist|compilation|full album|nonstop|one hour|1 hour)\\b.*")
                             &&!BlacklistedStore.contains(this,track)&&!DislikedStore.contains(this,track)&&!AvoidedStore.contains(this,track)&&!taste.suppresses(track))found.add(track.original());
             }catch(RuntimeException unavailable){android.util.Log.w("LocalMusic","Genre mix unavailable",unavailable);}
-            found.sort((a,b)->Double.compare(taste.score(b),taste.score(a)));
+            java.util.Map<Track,Double> tasteScores=new java.util.IdentityHashMap<>();for(Track scored:found)tasteScores.put(scored,taste.score(scored));found.sort((a,b)->Double.compare(tasteScores.get(b),tasteScores.get(a)));
             List<Track> mix=OnlineCatalogSource.diverseMix(found,20,"");
             main.post(()->{
                 if(isDestroyed()||isFinishing())return;
