@@ -179,6 +179,7 @@ public final class MainActivity extends Activity {
         ((TextView)findViewById(R.id.source)).setText("Stream  ▾");
         status.setText("Search for any song, artist, or album");
         showForYou();
+        requestNotificationPermissionOnce();
         handlePlaylistShare(getIntent());
         if (getIntent().getBooleanExtra("show_download_activity",false)) showDownloadActivity();
         offlinePrompt=new OfflinePrompt(this,()->onlineMode,this::useDownloadedMusic);
@@ -270,6 +271,14 @@ public final class MainActivity extends Activity {
     private void requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION_REQUEST);
+    }
+
+    /** Stream-only users never reach the audio-permission branch, so ask once for notification access here. */
+    private void requestNotificationPermissionOnce() {
+        android.content.SharedPreferences settings = getSharedPreferences("settings", 0);
+        if (settings.getBoolean("notification_permission_asked", false)) return;
+        settings.edit().putBoolean("notification_permission_asked", true).apply();
+        requestNotificationPermissionIfNeeded();
     }
 
     private View forYouContent;
@@ -877,6 +886,7 @@ public final class MainActivity extends Activity {
 
     private long homeRefreshSeed=System.currentTimeMillis()/86_400_000L;
     @Override public void onBackPressed() {
+        if(librarySelection.active()){clearLibrarySelection();return;}
         if(!showingForYou){showForYou();return;}
         super.onBackPressed();
     }
