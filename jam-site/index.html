@@ -28,7 +28,7 @@
 
     <section id="jam" hidden>
       <div class="roomline"><span id="liveDot"></span><strong id="roomLabel"></strong><button id="share">Share</button></div>
-      <div class="speakerControl"><button id="speakerButton" type="button">Use this phone as a speaker</button><span id="speakerStatus" role="status">Sound is off until you turn it on.</span><span id="speakerWakeStatus" role="status"></span><audio id="speakerAudio" playsinline preload="none"></audio></div>
+      <div class="speakerControl"><button id="speakerButton" type="button">Use this phone as a speaker</button><button id="resyncButton" type="button" hidden>Out of sync? Tap here</button><span id="speakerStatus" role="status">Sound is off until you turn it on.</span><span id="speakerWakeStatus" role="status"></span><audio id="speakerAudio" playsinline preload="none"></audio></div>
       <div class="searchbox"><input id="search" type="search" placeholder="Search any song or artist" autocomplete="off"><span id="resultCount"></span></div>
       <p id="searchStatus" class="searchStatus" aria-live="polite"></p>
       <div id="results" class="tracklist"></div>
@@ -47,8 +47,8 @@
   </main>
   <script src="config.js"></script>
   <script src="speaker-sync.js?v=4"></script>
-  <script src="speaker-webaudio.js?v=1"></script>
-  <script src="speaker.js?v=5"></script>
+  <script src="speaker-webaudio.js?v=2"></script>
+  <script src="speaker.js?v=6"></script>
   <script src="app.js"></script>
 </body>
 </html>

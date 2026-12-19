@@ -4,7 +4,7 @@
   const AudioContextClass = root.AudioContext || root.webkitAudioContext;
   const relayed = url => /\/api\/rooms\/[A-Z0-9]+\/audio\/[0-9a-f]+$/i.test(String(url || ""));
   const failed = new Set(), buffers = new Map(), loading = new Map();
-  let ctx = null, source = null, gain = null, url = "", startedAt = 0, startOffset = 0, lastRestart = 0, strikes = 0, onChange = () => {};
+  let ctx = null, source = null, gain = null, url = "", startedAt = 0, startOffset = 0, lastRestart = 0, strikes = 0, last = null, onChange = () => {};
 
   const supported = () => !!AudioContextClass && typeof fetch === "function";
   const handles = target => supported() && relayed(target) && !failed.has(target);
@@ -74,6 +74,7 @@
   // Called on every state change and every 500 ms. Returns a status word for the page to show.
   function follow(playback, serverNow) {
     const target = playback.audioUrl;
+    last = { playback, serverNow };
     if (!ctx) return "locked";
     if (target !== url) { halt(); url = target; strikes = 0; }
     const buffer = buffers.get(target);
@@ -92,7 +93,15 @@
     if (plan.restart) begin(buffer, playback, serverNow);
     return "playing";
   }
+  // Restart this phone's audio at the host's current spot, right now.
+  function restart() {
+    if (!ctx || !last) return false;
+    const buffer = buffers.get(last.playback.audioUrl);
+    if (!buffer || !last.playback.playing || ctx.state !== "running") return false;
+    begin(buffer, last.playback, last.serverNow);
+    return true;
+  }
   function stop() { if (ctx) { halt(); } url = ""; strikes = 0; }
 
-  root.LocalMusicWebAudio = { supported, handles, unlock, follow, stop, heard, failed, state: () => ctx ? ctx.state : "none" };
+  root.LocalMusicWebAudio = { supported, handles, unlock, follow, restart, stop, heard, failed, state: () => ctx ? ctx.state : "none" };
 })(globalThis);
