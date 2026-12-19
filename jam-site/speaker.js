@@ -137,7 +137,20 @@
       await follow();
     } catch (error) { await stop(); status.textContent = error.message || "Could not start speaker"; }
   });
-  audio.addEventListener("error", () => { if (enabled) { failedUrl = activeUrl; status.textContent = "This stream could not play on this phone. Try the next song."; } });
+  audio.addEventListener("error", () => { if (enabled) { failedUrl = activeUrl; status.textContent = "This stream could not play on this phone. Checking why…"; explainFailure(activeUrl, audio.error && audio.error.code); } });
+  // Stream links are tied to the host phone's network address. A guest on mobile data, or reaching the web over IPv6, gets refused.
+  async function explainFailure(url, code) {
+    let hostIp = "";
+    try { hostIp = new URL(url).searchParams.get("ip") || ""; } catch { }
+    try {
+      const mine = (await (await fetch("/api/search?mode=ip", { cache: "no-store" })).json()).ip || "";
+      if (hostIp && mine && hostIp !== mine) {
+        status.textContent = `This phone is on a different network than the host (${mine} vs ${hostIp}). Join the same Wi-Fi, and turn off mobile data and Private Relay or VPN, then reload.`;
+        return;
+      }
+    } catch { }
+    status.textContent = `This stream could not play on this phone${code ? ` (error ${code})` : ""}. Try the next song.`;
+  }
   audio.addEventListener("waiting", () => { if (enabled) status.textContent = "Buffering…"; });
   audio.addEventListener("playing", () => { if (enabled) { status.textContent = "Playing with the Jam"; follow(); } });
   audio.addEventListener("canplay", follow);

@@ -35,6 +35,10 @@ class handler(BaseHTTPRequestHandler):
             return self.serve_static(parsed.path)
         args = parse_qs(parsed.query)
         mode = args.get("mode", [""])[0]
+        if mode == "ip":
+            # Lets a guest's browser compare its network address with the one a stream link is tied to.
+            forwarded = self.headers.get("x-forwarded-for") or self.headers.get("x-real-ip") or ""
+            return self.reply(200, {"ip": forwarded.split(",")[0].strip()})
         if mode == "album":
             browse_id = args.get("id", [""])[0]
             if not re.fullmatch(r"[A-Za-z0-9_-]{8,100}", browse_id):
