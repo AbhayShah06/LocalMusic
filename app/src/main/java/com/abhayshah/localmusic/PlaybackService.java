@@ -98,6 +98,7 @@ public final class PlaybackService extends MediaSessionService {
     private final java.util.concurrent.atomic.AtomicLong jamPlaybackSequence =
             new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
     private boolean jamControlsSeeded;
+    private volatile long jamRoundTripMs;
     private final java.util.concurrent.atomic.AtomicBoolean jamPublishRunning = new java.util.concurrent.atomic.AtomicBoolean();
     private boolean jamPublishPending;
     private long lastJamPositionPublish;
@@ -552,9 +553,13 @@ public final class PlaybackService extends MediaSessionService {
                 if (jamRoom != room || destroyed) return;
                 String audioUrl = "";
                 if (speakerRequested && currentItem != null) audioUrl = guestAudioUrl(room, currentItem);
-                long freshPosition = playing ? position + Math.max(0, android.os.SystemClock.elapsedRealtime() - positionSampledAt) : position;
+                // The server stamps the position when the request arrives, one trip after we sampled it. Add half of the last
+                // round trip so guests are not that far behind the host.
+                long freshPosition = playing ? position + Math.max(0, android.os.SystemClock.elapsedRealtime() - positionSampledAt) + Math.min(jamRoundTripMs / 2, 600) : position;
                 if (duration > 0 && duration != C.TIME_UNSET) freshPosition = Math.min(freshPosition, duration);
+                long sentAt = android.os.SystemClock.elapsedRealtime();
                 new JamClient().publishPlayback(room, title, artist, artwork, playing, queue, currentIndex, sequence, freshPosition, duration > 0 && duration != C.TIME_UNSET ? duration : 0, queueOffset, trackId, audioUrl);
+                jamRoundTripMs = android.os.SystemClock.elapsedRealtime() - sentAt;
                 for (MediaItem[] next : nextSongs) guestAudioUrl(room, next[0]);
             } catch (Exception ignored) { }
             finally { stateHandler.post(() -> { jamPublishRunning.set(false); if (jamPublishPending && jamRoom != null && !destroyed) { jamPublishPending = false; publishJamPlayback(); } }); }
