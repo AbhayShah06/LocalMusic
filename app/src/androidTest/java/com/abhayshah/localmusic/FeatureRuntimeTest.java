@@ -284,9 +284,11 @@ public class FeatureRuntimeTest {
     @Test public void n_githubUpdateBannerIsVisibleDismissibleAndNotDuplicated()throws Exception{
         try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class)){
             org.json.JSONObject update=new org.json.JSONObject().put("versionCode",9999).put("versionName","QA").put("notes","Update available");
-            activity.onActivity(a->{UpdateManager.show(a,a.findViewById(R.id.root),update);UpdateManager.show(a,a.findViewById(R.id.root),update);});
+            activity.onActivity(a->{UpdateManager.show(a,a.findViewById(R.id.root),update,false);UpdateManager.show(a,a.findViewById(R.id.root),update,false);});
             onView(withContentDescription("GitHub update available")).check(matches(isDisplayed()));
-            onView(withText("Update now")).check(matches(isDisplayed()));onView(withText("Later")).perform(click());
+            onView(withText("Update now")).check(matches(isDisplayed()));
+            activity.onActivity(a->UpdateManager.show(a,a.findViewById(R.id.root),update,true));
+            onView(withText("Install update")).check(matches(isDisplayed()));onView(withText("Later")).perform(click());
             onView(withContentDescription("GitHub update available")).check(doesNotExist());
             onView(withId(R.id.songs)).perform(click());onView(withId(R.id.more)).perform(click());onView(withText("Settings")).perform(click());AudioExperienceTest.waitPanel("Volume leveling");
             onView(withText(org.hamcrest.Matchers.startsWith("Check for updates"))).perform(scrollTo()).check(matches(isDisplayed()));
