@@ -1,7 +1,7 @@
 {
-  "versionCode": 52,
-  "versionName": "0.12.35",
-  "notes": "Jam guests play in sync from an exact start time. Uploads to the Jam retry when a song fails. Plainer Jam wording.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.35/LocalMusic-0.12.35.apk",
-  "sha256": "775CA2B7D9AB632FCD1AF6317D55709E3DFD5FBE3017AE297C8965B5473D07AF"
+  "versionCode": 53,
+  "versionName": "0.12.36",
+  "notes": "Car buttons no longer get stuck repeating a few songs. Headset play reopens the app. Faster Jam pause and skip.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.36/LocalMusic-0.12.36.apk",
+  "sha256": "7049C67205BA46B42115FECA9897F1BE990A1A0FFD4F3ECCBB5E19FD0D2823CC"
 }
