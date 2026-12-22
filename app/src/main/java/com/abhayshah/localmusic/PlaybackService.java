@@ -86,6 +86,8 @@ public final class PlaybackService extends MediaSessionService {
     private volatile String lastRecoveryId = "";
     private int consecutivePlaybackFailures;
     private volatile boolean restorePending;
+    // Play presses from a headset or car that arrived while the saved queue was still loading.
+    private final List<com.google.common.util.concurrent.SettableFuture<MediaSession.MediaItemsWithStartPosition>> waitingToResume = new ArrayList<>();
     private MediaItem waitingForAutoplayReplacement;
     private final Runnable replacementTimeout = () -> {
         if (waitingForAutoplayReplacement == null || player == null) return;
@@ -241,14 +243,29 @@ public final class PlaybackService extends MediaSessionService {
                         // looks like skip. Repeat stops autoplay and loops the few queued songs, so only this app may set them.
                         // Controller version 0 is an old-style remote, which is how cars and Bluetooth devices connect.
                         if ((command == Player.COMMAND_SET_REPEAT_MODE || command == Player.COMMAND_SET_SHUFFLE_MODE)
-                                && (controller.getControllerVersion() == 0 || !getPackageName().equals(controller.getPackageName()))) return SessionError.ERROR_NOT_SUPPORTED;
+                                && (controller.getControllerVersion() == 0 || !getPackageName().equals(controller.getPackageName()))) {
+                            android.util.Log.w("PlaybackService", "Ignored repeat/shuffle command " + command + " from " + controller.getPackageName());
+                            return SessionError.ERROR_NOT_SUPPORTED;
+                        }
                         if (command == Player.COMMAND_PLAY_PAUSE && player != null
                                 && !player.getPlayWhenReady()) allowManualPlaybackDuringCall();
                         return SessionResult.RESULT_SUCCESS;
                     }
+
+                    // Android closes a paused app after a while. This answers a headset or car play press that reopens it.
+                    @Override public com.google.common.util.concurrent.ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
+                            MediaSession mediaSession, MediaSession.ControllerInfo controller) {
+                        com.google.common.util.concurrent.SettableFuture<MediaSession.MediaItemsWithStartPosition> saved = com.google.common.util.concurrent.SettableFuture.create();
+                        waitingToResume.add(saved);
+                        if (!restorePending) answerResume();
+                        return saved;
+                    }
                 }).build();
         autoplayQueue=new AutoplayQueue(this,player,stateHandler);
         player.addListener(persistenceListener);
+        // Once, after updating: clear a repeat mode a car may have left switched on before cars were blocked.
+        if (!prefs.getBoolean("car_repeat_cleared", false))
+            prefs.edit().putInt("repeat", Player.REPEAT_MODE_OFF).putBoolean("car_repeat_cleared", true).apply();
         restoreQueue();
         restoreSleepTimer();
         stateHandler.postDelayed(periodicSave, 15_000);
@@ -419,6 +436,17 @@ public final class PlaybackService extends MediaSessionService {
             player.prepare();
             // Resume the queue in a paused state. Playback begins only on an explicit user action.
         }
+        answerResume();
+    }
+
+    private void answerResume() {
+        if (waitingToResume.isEmpty() || player == null) return;
+        List<MediaItem> queued = new ArrayList<>();
+        for (int i = 0; i < player.getMediaItemCount(); i++) queued.add(player.getMediaItemAt(i));
+        for (com.google.common.util.concurrent.SettableFuture<MediaSession.MediaItemsWithStartPosition> waiting : waitingToResume)
+            if (queued.isEmpty()) waiting.setException(new UnsupportedOperationException("No saved queue"));
+            else waiting.set(new MediaSession.MediaItemsWithStartPosition(queued, player.getCurrentMediaItemIndex(), player.getCurrentPosition()));
+        waitingToResume.clear();
     }
 
     private static void addLocalItem(List<MediaItem> items, ContentResolver resolver, long id) {

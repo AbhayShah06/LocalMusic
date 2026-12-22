@@ -10,8 +10,10 @@ import android.util.Log;
  * Main-thread failures and the player's own threads still crash normally, so real faults are not hidden.
  */
 public final class LocalMusicApp extends Application {
+    static Application instance;
     @Override public void onCreate() {
         super.onCreate();
+        instance = this;
         Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             boolean worker = thread != Looper.getMainLooper().getThread() && !thread.getName().startsWith("ExoPlayer");
