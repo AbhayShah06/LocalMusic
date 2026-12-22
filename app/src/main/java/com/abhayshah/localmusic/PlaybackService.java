@@ -19,6 +19,7 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.SessionError;
 import androidx.media3.session.SessionResult;
 
 import java.util.ArrayList;
@@ -71,6 +72,10 @@ public final class PlaybackService extends MediaSessionService {
     private MediaSession session;
     private SharedPreferences prefs;
     private final ExecutorService jamIo = Executors.newFixedThreadPool(3);
+    // Play, pause and skip get their own threads so slow searches and song lookups never hold them up.
+    private final ExecutorService jamLive = Executors.newFixedThreadPool(2);
+    // The song playing now is copied ahead of the ones queued after it.
+    private final ExecutorService jamNowUpload = Executors.newSingleThreadExecutor();
     private final ExecutorService preloadIo = Executors.newFixedThreadPool(2);
     private final Set<String> jamEntries = ConcurrentHashMap.newKeySet();
     private final Set<String> jamControls = ConcurrentHashMap.newKeySet();
@@ -85,6 +90,8 @@ public final class PlaybackService extends MediaSessionService {
     private volatile String lastRecoveryId = "";
     private int consecutivePlaybackFailures;
     private volatile boolean restorePending;
+    // Play presses from a headset or car that arrived while the saved queue was still loading.
+    private final List<com.google.common.util.concurrent.SettableFuture<MediaSession.MediaItemsWithStartPosition>> waitingToResume = new ArrayList<>();
     private MediaItem waitingForAutoplayReplacement;
     private final Runnable replacementTimeout = () -> {
         if (waitingForAutoplayReplacement == null || player == null) return;
@@ -116,7 +123,7 @@ public final class PlaybackService extends MediaSessionService {
             JamClient.Room room = jamRoom;
             if (room == null || jamRequestRunning) return;
             jamRequestRunning = true;
-            jamIo.execute(() -> {
+            jamLive.execute(() -> {
                 try {
                     JamClient.State state = new JamClient().state(room);
                     stateHandler.post(() -> {
@@ -236,13 +243,33 @@ public final class PlaybackService extends MediaSessionService {
                 .setCallback(new MediaSession.Callback() {
                     @Override public int onPlayerCommandRequest(MediaSession mediaSession,
                             MediaSession.ControllerInfo controller, int command) {
+                        // Cars send their own repeat and shuffle settings over Bluetooth, sometimes from a button that
+                        // looks like skip. Repeat stops autoplay and loops the few queued songs, so only this app may set them.
+                        // Controller version 0 is an old-style remote, which is how cars and Bluetooth devices connect.
+                        if ((command == Player.COMMAND_SET_REPEAT_MODE || command == Player.COMMAND_SET_SHUFFLE_MODE)
+                                && (controller.getControllerVersion() == 0 || !getPackageName().equals(controller.getPackageName()))) {
+                            android.util.Log.w("PlaybackService", "Ignored repeat/shuffle command " + command + " from " + controller.getPackageName());
+                            return SessionError.ERROR_NOT_SUPPORTED;
+                        }
                         if (command == Player.COMMAND_PLAY_PAUSE && player != null
                                 && !player.getPlayWhenReady()) allowManualPlaybackDuringCall();
                         return SessionResult.RESULT_SUCCESS;
                     }
+
+                    // Android closes a paused app after a while. This answers a headset or car play press that reopens it.
+                    @Override public com.google.common.util.concurrent.ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
+                            MediaSession mediaSession, MediaSession.ControllerInfo controller) {
+                        com.google.common.util.concurrent.SettableFuture<MediaSession.MediaItemsWithStartPosition> saved = com.google.common.util.concurrent.SettableFuture.create();
+                        waitingToResume.add(saved);
+                        if (!restorePending) answerResume();
+                        return saved;
+                    }
                 }).build();
         autoplayQueue=new AutoplayQueue(this,player,stateHandler);
         player.addListener(persistenceListener);
+        // Once, after updating: clear a repeat mode a car may have left switched on before cars were blocked.
+        if (!prefs.getBoolean("car_repeat_cleared", false))
+            prefs.edit().putInt("repeat", Player.REPEAT_MODE_OFF).putBoolean("car_repeat_cleared", true).apply();
         restoreQueue();
         restoreSleepTimer();
         stateHandler.postDelayed(periodicSave, 15_000);
@@ -413,6 +440,17 @@ public final class PlaybackService extends MediaSessionService {
             player.prepare();
             // Resume the queue in a paused state. Playback begins only on an explicit user action.
         }
+        answerResume();
+    }
+
+    private void answerResume() {
+        if (waitingToResume.isEmpty() || player == null) return;
+        List<MediaItem> queued = new ArrayList<>();
+        for (int i = 0; i < player.getMediaItemCount(); i++) queued.add(player.getMediaItemAt(i));
+        for (com.google.common.util.concurrent.SettableFuture<MediaSession.MediaItemsWithStartPosition> waiting : waitingToResume)
+            if (queued.isEmpty()) waiting.setException(new UnsupportedOperationException("No saved queue"));
+            else waiting.set(new MediaSession.MediaItemsWithStartPosition(queued, player.getCurrentMediaItemIndex(), player.getCurrentPosition()));
+        waitingToResume.clear();
     }
 
     private static void addLocalItem(List<MediaItem> items, ContentResolver resolver, long id) {
@@ -548,11 +586,11 @@ public final class PlaybackService extends MediaSessionService {
         for (int i = absoluteIndex + 1; speakerRequested && i < Math.min(player.getMediaItemCount(), absoluteIndex + 3); i++) {
             nextSongs.add(new MediaItem[]{player.getMediaItemAt(i)});
         }
-        jamIo.execute(() -> {
+        jamLive.execute(() -> {
             try {
                 if (jamRoom != room || destroyed) return;
                 String audioUrl = "";
-                if (speakerRequested && currentItem != null) audioUrl = guestAudioUrl(room, currentItem);
+                if (speakerRequested && currentItem != null) audioUrl = guestAudioUrl(room, currentItem, jamNowUpload);
                 // The server stamps the position when the request arrives, one trip after we sampled it. Add half of the last
                 // round trip so guests are not that far behind the host.
                 long freshPosition = playing ? position + Math.max(0, android.os.SystemClock.elapsedRealtime() - positionSampledAt) + Math.min(jamRoundTripMs / 2, 600) : position;
@@ -560,7 +598,7 @@ public final class PlaybackService extends MediaSessionService {
                 long sentAt = android.os.SystemClock.elapsedRealtime();
                 new JamClient().publishPlayback(room, title, artist, artwork, playing, queue, currentIndex, sequence, freshPosition, duration > 0 && duration != C.TIME_UNSET ? duration : 0, queueOffset, trackId, audioUrl);
                 jamRoundTripMs = android.os.SystemClock.elapsedRealtime() - sentAt;
-                for (MediaItem[] next : nextSongs) guestAudioUrl(room, next[0]);
+                for (MediaItem[] next : nextSongs) guestAudioUrl(room, next[0], jamUploads);
             } catch (Exception ignored) { }
             finally { stateHandler.post(() -> { jamPublishRunning.set(false); if (jamPublishPending && jamRoom != null && !destroyed) { jamPublishPending = false; publishJamPlayback(); } }); }
         });
@@ -574,7 +612,7 @@ public final class PlaybackService extends MediaSessionService {
      * Link a guest's browser can play. The song is copied to the Jam server once (a few MB), so it works on any network;
      * if the copy fails, the YouTube link is used as a fallback.
      */
-    private final ExecutorService jamUploads = Executors.newFixedThreadPool(2);
+    private final ExecutorService jamUploads = Executors.newSingleThreadExecutor();
     private final java.util.Set<String> jamUploading = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.Map<String, String> jamFallback = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -582,7 +620,7 @@ public final class PlaybackService extends MediaSessionService {
      * The link guests should play for this song, returned at once. If the song is not on the Jam server yet, its upload
      * starts on a separate thread and the playback state is published again when it finishes, so a song change never waits.
      */
-    private String guestAudioUrl(JamClient.Room room, MediaItem item) {
+    private String guestAudioUrl(JamClient.Room room, MediaItem item, ExecutorService uploader) {
         String trackId = Track.originalId(item.mediaId);
         String key;
         try {
@@ -598,7 +636,7 @@ public final class PlaybackService extends MediaSessionService {
         androidx.media3.common.MediaMetadata meta = item.mediaMetadata;
         final String title = Track.clean(String.valueOf(meta.title), "Unknown title"), artist = Track.clean(String.valueOf(meta.artist), "Unknown artist");
         final Uri artwork = meta.artworkUri, local = item.localConfiguration == null ? null : item.localConfiguration.uri;
-        jamUploads.execute(() -> {
+        uploader.execute(() -> {
             try {
                 if (!songId.startsWith("online:")) {
                     // A download or a file from this phone's storage: copy the file itself.
@@ -618,6 +656,8 @@ public final class PlaybackService extends MediaSessionService {
                             String mime = Uri.parse(source).getQueryParameter("mime");
                             new JamClient().uploadAudio(room, finalKey, source, mime != null && mime.startsWith("audio/") ? mime : "audio/mp4");
                             last = null; break;
+                        } catch (JamClient.TooLarge tooLarge) {
+                            throw tooLarge;
                         } catch (Exception failure) {
                             last = failure;
                             android.util.Log.w("LocalMusicJam", "Sharing " + title + " failed (attempt " + (attempt + 1) + "): " + failure);
@@ -636,6 +676,9 @@ public final class PlaybackService extends MediaSessionService {
                     java.util.Iterator<String> oldest = jamUploaded.iterator();
                     while (jamUploaded.size() > 5 && oldest.hasNext()) { oldest.next(); oldest.remove(); }
                 }
+            } catch (JamClient.TooLarge tooLarge) {
+                android.util.Log.w("LocalMusicJam", title + " is too large to share");
+                jamFallback.put(id, "");
             } catch (Exception failure) {
                 android.util.Log.w("LocalMusicJam", "Sharing " + title + " failed: " + failure);
                 jamFallback.put(id, "");
@@ -788,7 +831,7 @@ public final class PlaybackService extends MediaSessionService {
         stateHandler.removeCallbacks(jamPoll);
         stateHandler.removeCallbacks(checkCallPlayback);
         jamRoom = null;
-        jamIo.shutdownNow(); jamUploads.shutdownNow();
+        jamIo.shutdownNow(); jamLive.shutdownNow(); jamNowUpload.shutdownNow(); jamUploads.shutdownNow();
         preloadIo.shutdownNow();
         saveState();
         if (equalizer != null) equalizer.close();
