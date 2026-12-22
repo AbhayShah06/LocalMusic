@@ -68,6 +68,7 @@ public final class PlaybackService extends MediaSessionService {
         }
     };
     private TrackVolume trackVolume;
+    private VolumeAudioProcessor volumeProcessor;
     private PlaybackEqualizer equalizer;
     private MediaSession session;
     private SharedPreferences prefs;
@@ -164,6 +165,7 @@ public final class PlaybackService extends MediaSessionService {
                 restoreNormalAudioFocus();
         }
         @Override public void onMediaItemTransition(MediaItem item, int reason) {
+            if (volumeProcessor != null) volumeProcessor.onTrackChanged();
             if (waitingForAutoplayReplacement != null && (item == null || !waitingForAutoplayReplacement.mediaId.equals(item.mediaId)))
                 waitingForAutoplayReplacement = null;
             if (waitingForAutoplayReplacement == null) stateHandler.removeCallbacks(replacementTimeout);
@@ -223,11 +225,14 @@ public final class PlaybackService extends MediaSessionService {
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setUserAgent("LocalMusic/0.5");
         DefaultDataSource.Factory upstream = new DefaultDataSource.Factory(this, http);
-        // Live loudness leveling: quiet songs are lifted and loud ones held back, so one song never jumps out after another.
+        // Prefer track ReplayGain when present. For untagged streams, estimate a
+        // stable gain from the opening instead of compressing every quiet passage.
+        SharedPreferences audioSettings = getSharedPreferences("settings", MODE_PRIVATE);
+        volumeProcessor = new VolumeAudioProcessor(() -> audioSettings.getBoolean("volume_leveling", true) && (trackVolume == null || !trackVolume.hasTrackGain()));
         androidx.media3.exoplayer.DefaultRenderersFactory renderers = new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
             @Override protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(android.content.Context context, boolean enableFloatOutput, boolean enablePlaybackParams) {
                 return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setEnableFloatOutput(false).setEnableAudioTrackPlaybackParams(enablePlaybackParams)
-                        .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[]{new VolumeAudioProcessor(() -> getSharedPreferences("settings", MODE_PRIVATE).getBoolean("volume_leveling", true))}).build();
+                        .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[]{volumeProcessor}).build();
             }
         };
         player = new ExoPlayer.Builder(this, renderers).setMediaSourceFactory(

@@ -15,6 +15,7 @@ final class TrackVolume implements Player.Listener, SharedPreferences.OnSharedPr
     private final SharedPreferences settings;
     private boolean decided;
     private float trackGain = 1f;
+    private volatile boolean hasTrackGain;
 
     TrackVolume(Player player, SharedPreferences settings) {
         this.player = player;
@@ -27,12 +28,14 @@ final class TrackVolume implements Player.Listener, SharedPreferences.OnSharedPr
         if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
             decided = false;
             trackGain = 1f;
+            hasTrackGain = false;
         }
         if (!decided) {
             for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
                 if (group.getType() != C.TRACK_TYPE_AUDIO) continue;
                 for (int i = 0; i < group.length; i++) if (group.isTrackSelected(i)) {
                     trackGain = fromMetadata(group.getTrackFormat(i).metadata);
+                    hasTrackGain = trackGain != 1f;
                     decided = true;
                     break;
                 }
@@ -64,6 +67,8 @@ final class TrackVolume implements Player.Listener, SharedPreferences.OnSharedPr
         if (settings.getBoolean("eq_active", false)) gain *= EqualizerCurve.headroom(PlaybackEqualizer.levels(settings));
         if (player.getVolume() != gain) player.setVolume(gain);
     }
+
+    boolean hasTrackGain() { return hasTrackGain; }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences ignored, String key) {
         // Only an explicit user toggle may change this gain within a song.

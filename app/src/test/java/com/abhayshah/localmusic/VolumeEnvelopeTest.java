@@ -1,8 +1,59 @@
 package com.abhayshah.localmusic;
-import org.junit.Test;import static org.junit.Assert.*;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
 public class VolumeEnvelopeTest {
-    double settledRms(double amplitude){VolumeEnvelope level=new VolumeEnvelope(8000);double energy=0;int count=0;short[] frame=new short[2];for(int i=0;i<8000*10;i++){short sample=(short)(Math.sin(i*2*Math.PI*440/8000)*32767*amplitude);frame[0]=sample;frame[1]=sample;level.process(frame);assertEquals(frame[0],frame[1]);if(i>8000*8){energy+=Math.pow(frame[0]/32768d,2);count++;}}return Math.sqrt(energy/count);}
-    @Test public void quietAndLoudTracksApproachSimilarLevels(){assertEquals(settledRms(.2),settledRms(.7),.015);}
-    @Test public void peaksStayBelowCeilingAndChannelsStayLinked(){VolumeEnvelope level=new VolumeEnvelope(48000);short[] frame={(short)32767,(short)-16384};level.process(frame);assertTrue(Math.abs(frame[0])<=29165);assertEquals(-2d,frame[0]/(double)frame[1],.001);}
-    @Test public void silenceStaysSilent(){VolumeEnvelope level=new VolumeEnvelope(48000);short[] frame={0,0};for(int i=0;i<1000;i++)level.process(frame);assertArrayEquals(new short[]{0,0},frame);}
+    private static short[] tone(double amplitude) {
+        short[] samples = new short[1000];
+        for (int i = 0; i < samples.length; i++)
+            samples[i] = (short) Math.round(amplitude * 32767 * Math.sin(2 * Math.PI * i / 20));
+        return samples;
+    }
+
+    private static double rms(short[] samples) {
+        double power = 0;
+        for (short sample : samples) power += (sample / 32768d) * (sample / 32768d);
+        return Math.sqrt(power / samples.length);
+    }
+
+    @Test public void loudAndQuietTracksSettleNearOneLevel() {
+        VolumeEnvelope quiet = new VolumeEnvelope(1000, 1);
+        VolumeEnvelope loud = new VolumeEnvelope(1000, 1);
+        short[] quietLast = null, loudLast = null;
+        for (int second = 0; second < 35; second++) {
+            quietLast = tone(.12); quiet.process(quietLast, quietLast.length);
+            loudLast = tone(.8); loud.process(loudLast, loudLast.length);
+        }
+        assertEquals(rms(quietLast), rms(loudLast), .02);
+    }
+
+    @Test public void quietPassageKeepsItsDynamicsAfterGainSettles() {
+        VolumeEnvelope level = new VolumeEnvelope(1000, 1);
+        short[] loud = null;
+        for (int second = 0; second < 35; second++) {
+            loud = tone(.4); level.process(loud, loud.length);
+        }
+        short[] quiet = tone(.1); level.process(quiet, quiet.length);
+        assertEquals(.25, rms(quiet) / rms(loud), .02);
+    }
+
+    @Test public void unexpectedPeakNeverClips() {
+        VolumeEnvelope level = new VolumeEnvelope(1000, 1);
+        for (int second = 0; second < 35; second++) {
+            short[] quiet = tone(.08); level.process(quiet, quiet.length);
+        }
+        short[] spike = tone(.7); level.process(spike, spike.length);
+        for (short sample : spike) assertTrue(Math.abs((int) sample) <= Math.ceil(.89 * 32768));
+    }
+
+    @Test public void stereoChannelsStayLinkedAndSilenceStaysSilent() {
+        VolumeEnvelope level = new VolumeEnvelope(1000, 2);
+        short[] pair = {(short) 16000, (short) -8000};
+        level.process(pair, pair.length);
+        assertEquals(-2d, pair[0] / (double) pair[1], .001);
+        short[] silence = new short[2000];
+        level.process(silence, silence.length);
+        for (short sample : silence) assertEquals(0, sample);
+    }
 }
