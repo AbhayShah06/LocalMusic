@@ -19,6 +19,7 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.SessionError;
 import androidx.media3.session.SessionResult;
 
 import java.util.ArrayList;
@@ -236,6 +237,11 @@ public final class PlaybackService extends MediaSessionService {
                 .setCallback(new MediaSession.Callback() {
                     @Override public int onPlayerCommandRequest(MediaSession mediaSession,
                             MediaSession.ControllerInfo controller, int command) {
+                        // Cars send their own repeat and shuffle settings over Bluetooth, sometimes from a button that
+                        // looks like skip. Repeat stops autoplay and loops the few queued songs, so only this app may set them.
+                        // Controller version 0 is an old-style remote, which is how cars and Bluetooth devices connect.
+                        if ((command == Player.COMMAND_SET_REPEAT_MODE || command == Player.COMMAND_SET_SHUFFLE_MODE)
+                                && (controller.getControllerVersion() == 0 || !getPackageName().equals(controller.getPackageName()))) return SessionError.ERROR_NOT_SUPPORTED;
                         if (command == Player.COMMAND_PLAY_PAUSE && player != null
                                 && !player.getPlayWhenReady()) allowManualPlaybackDuringCall();
                         return SessionResult.RESULT_SUCCESS;
