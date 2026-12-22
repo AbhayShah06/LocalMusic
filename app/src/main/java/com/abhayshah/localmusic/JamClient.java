@@ -71,7 +71,8 @@ final class JamClient {
         JSONArray queue = new JSONArray(); for (String[] item : queueItems) queue.put(new JSONObject().put("title", item[0]).put("artist", item[1]).put("artwork", item.length > 2 ? item[2] : "").put("source", item.length > 3 ? item[3] : "manual").put("addedBy", item.length > 4 ? item[4] : ""));
         JSONArray upcoming = new JSONArray();
         for (int i = 0; i < queue.length(); i++) if (currentIndex < 0 || i > currentIndex) upcoming.put(queue.getJSONObject(i));
-        post("/api/rooms/" + room.code + "/playback", new JSONObject().put("title", title).put("artist", artist).put("artwork", artwork).put("trackId", trackId).put("audioUrl", audioUrl).put("playing", playing).put("queue", queue).put("currentIndex", currentIndex).put("queueOffset", queueOffset).put("upcoming", upcoming).put("sequence", sequence).put("positionMs", positionMs).put("durationMs", durationMs), room.hostToken);
+        // A stuck update would hold back the next pause or skip, so give up on it quickly.
+        post("/api/rooms/" + room.code + "/playback", PUBLISH_TIMEOUT_MS, new JSONObject().put("title", title).put("artist", artist).put("artwork", artwork).put("trackId", trackId).put("audioUrl", audioUrl).put("playing", playing).put("queue", queue).put("currentIndex", currentIndex).put("queueOffset", queueOffset).put("upcoming", upcoming).put("sequence", sequence).put("positionMs", positionMs).put("durationMs", durationMs), room.hostToken);
     }
 
     void close(Room room) throws Exception { post("/api/rooms/" + room.code + "/close", new JSONObject(), room.hostToken); }
@@ -84,11 +85,16 @@ final class JamClient {
         return bitmap;
     }
 
+    /** The Jam server takes songs up to 14 MB, so trying again cannot help. */
+    static final class TooLarge extends IllegalStateException { TooLarge() { super("Song is too large to share"); } }
+
     private static JSONObject get(String path, String bearer) throws Exception {
         HttpURLConnection c = connection(path); if (bearer != null) c.setRequestProperty("Authorization", "Bearer " + bearer); return read(c);
     }
-    private static JSONObject post(String path, JSONObject body, String bearer) throws Exception {
-        HttpURLConnection c = connection(path); c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
+    private static final int PUBLISH_TIMEOUT_MS = 6_000;
+    private static JSONObject post(String path, JSONObject body, String bearer) throws Exception { return post(path, 20_000, body, bearer); }
+    private static JSONObject post(String path, int readTimeout, JSONObject body, String bearer) throws Exception {
+        HttpURLConnection c = connection(path); c.setReadTimeout(readTimeout); c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
         if (bearer != null) c.setRequestProperty("Authorization", "Bearer " + bearer);
         try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         return read(c);
@@ -111,9 +117,10 @@ final class JamClient {
                 else throw new IllegalStateException("Song download has no length");
                 try (InputStream in = source.getInputStream()) {
                     byte[] buffer = new byte[16384]; int n;
-                    while ((n = in.read(buffer)) > 0) { whole.write(buffer, 0, n); if (whole.size() > 14_000_000) throw new IllegalStateException("Song is too large to share"); }
+                    while ((n = in.read(buffer)) > 0) { whole.write(buffer, 0, n); if (whole.size() > 14_000_000) throw new TooLarge(); }
                 }
                 if (code == 200) break;
+                if (whole.size() == start) throw new IllegalStateException("Song download stopped early");
                 start = whole.size();
             } finally { source.disconnect(); }
         }
@@ -124,7 +131,7 @@ final class JamClient {
     String uploadAudio(Room room, String key, InputStream in, String type) throws Exception {
         ByteArrayOutputStream data = new ByteArrayOutputStream();
         byte[] buffer = new byte[16384]; int n;
-        while ((n = in.read(buffer)) > 0) { data.write(buffer, 0, n); if (data.size() > 14_000_000) throw new IllegalStateException("Song is too large to share"); }
+        while ((n = in.read(buffer)) > 0) { data.write(buffer, 0, n); if (data.size() > 14_000_000) throw new TooLarge(); }
         HttpURLConnection put = connection("/api/rooms/" + room.code + "/audio/" + key);
         put.setRequestMethod("PUT"); put.setDoOutput(true); put.setReadTimeout(60_000);
         put.setRequestProperty("Authorization", "Bearer " + room.hostToken); put.setRequestProperty("Content-Type", type);
