@@ -84,10 +84,13 @@ public class FeatureRuntimeTest {
             onView(withId(R.id.nowPlaying)).check(matches(withText("Test Song two")));
             main(()->{controller.seekToPreviousMediaItem();controller.pause();});
             assertEquals(Integer.valueOf(2),value(controller::getMediaItemCount));assertNull(value(controller::getPlayerError));
-            main(controller::release);context.stopService(PlaybackService.command(context));Thread.sleep(1000);
-            MediaController restored=connect();await("Saved queue was not restored",()->value(restored::getMediaItemCount)==2,15000);
-            assertFalse(value(restored::getPlayWhenReady));assertEquals("fixture:one",value(()->restored.getMediaItemAt(0).mediaId));main(restored::release);
+            main(controller::release);
         }
+        // Close the activity's service connection before stopping PlaybackService. Android 10's
+        // ActivityManager can crash if the service is torn down while that connection is closing.
+        context.stopService(PlaybackService.command(context));Thread.sleep(1000);
+        MediaController restored=connect();await("Saved queue was not restored",()->value(restored::getMediaItemCount)==2,15000);
+        assertFalse(value(restored::getPlayWhenReady));assertEquals("fixture:one",value(()->restored.getMediaItemAt(0).mediaId));main(restored::release);
     }
     @Test public void b_downloadIndexHistoryAndDailyMixPersist()throws Exception{
         Track track=fixture("download");File downloaded=DownloadStore.destination(context,track.stableId);Files.copy(new File(track.playbackUri.getPath()).toPath(),downloaded.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -140,8 +143,8 @@ public class FeatureRuntimeTest {
             activity.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
             main(()->controller.addMediaItem(incoming.toMediaItem().buildUpon().setMediaId("auto:"+incoming.stableId).build()));
             activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
-            onView(withText("Test Song incoming")).inRoot(focusedDialog()).check(matches(isDisplayed()));
-            onView(withContentDescription("More options for Test Song incoming")).perform(click());onView(withText("Download")).check(matches(isDisplayed()));
+            onView(withText("Test Song incoming")).inRoot(focusedDialog()).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withContentDescription("More options for Test Song incoming")).inRoot(focusedDialog()).perform(scrollTo(),click());onView(withText("Download")).check(matches(isDisplayed()));
             androidx.test.espresso.Espresso.pressBack();androidx.test.espresso.Espresso.pressBack();
             onView(withId(R.id.fullTitle)).check(matches(withText("Test Song transition-two")));
             androidx.test.espresso.Espresso.pressBack();onView(withId(R.id.nowPlaying)).check(matches(withText("Test Song transition-two")));main(()->{controller.pause();controller.release();});
