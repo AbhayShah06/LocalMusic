@@ -144,10 +144,12 @@ public class FeatureRuntimeTest {
             main(()->controller.addMediaItem(incoming.toMediaItem().buildUpon().setMediaId("auto:"+incoming.stableId).build()));
             activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
             onView(withText("Test Song incoming")).inRoot(focusedDialog()).perform(scrollTo()).check(matches(isDisplayed()));
-            onView(withContentDescription("More options for Test Song incoming")).inRoot(focusedDialog()).perform(scrollTo(),click());onView(withText("Download")).check(matches(isDisplayed()));
-            androidx.test.espresso.Espresso.pressBack();androidx.test.espresso.Espresso.pressBack();
-            onView(withId(R.id.fullTitle)).check(matches(withText("Test Song transition-two")));
-            androidx.test.espresso.Espresso.pressBack();onView(withId(R.id.nowPlaying)).check(matches(withText("Test Song transition-two")));main(()->{controller.pause();controller.release();});
+            onView(withContentDescription("More options for Test Song incoming")).inRoot(focusedDialog()).perform(scrollTo(),click());onView(withText("Download")).inRoot(focusedDialog()).check(matches(isDisplayed()));
+            shell("input keyevent KEYCODE_BACK");
+            onView(withContentDescription("Close queue")).inRoot(focusedDialog()).perform(click());
+            onView(withId(R.id.fullTitle)).inRoot(focusedDialog()).check(matches(withText("Test Song transition-two")));
+            onView(withId(R.id.closeNowPlaying)).inRoot(focusedDialog()).perform(click());
+            onView(withId(R.id.nowPlaying)).check(matches(withText("Test Song transition-two")));main(()->{controller.pause();controller.release();});
         }
     }
     @Test public void g_phonePlaylistsSongsAlbumsAndSourceSwitchKeepDownloadsVisible()throws Exception{
