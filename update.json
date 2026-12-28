@@ -1,7 +1,7 @@
 {
-  "versionCode": 53,
-  "versionName": "0.12.36",
-  "notes": "Car buttons no longer get stuck repeating a few songs. Headset play reopens the app. Faster Jam pause and skip.",
-  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.36/LocalMusic-0.12.36.apk",
-  "sha256": "7049C67205BA46B42115FECA9897F1BE990A1A0FFD4F3ECCBB5E19FD0D2823CC"
+  "versionCode": 54,
+  "versionName": "0.12.37",
+  "notes": "Volume stays steady within each song. A downloaded update stays ready to install.",
+  "apkUrl": "https://github.com/AbhayShah06/LocalMusic/releases/download/v0.12.37/LocalMusic-0.12.37.apk",
+  "sha256": "C8D16A37AB3B143EFC09EDF04451E61E237B5FA00B5549C93745E897F1A4EB8B"
 }
